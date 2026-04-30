@@ -150,8 +150,10 @@ def render_card(
 # Buddy: smaller layout meant to live in a multi-line statusline. We downscale
 # the source 32×32 sticker (NEAREST keeps the pixel-art look) and place 3 lines
 # of metadata to the right of the art column.
-BUDDY_PIXEL_SIZE = 12   # → 12 cols × 6 rows of half-block characters.
+BUDDY_PIXEL_SIZE = 8    # → 8 cols × 4 rows of half-block characters.
 BUDDY_ART_PAD = 2       # spaces between art and metadata.
+BUDDY_FIXED_ROWS = 4    # always emit exactly this many rows so the statusline
+                        # height stays stable as content shifts.
 
 
 def _strip_ansi_len(s: str) -> int:
@@ -198,10 +200,9 @@ def render_buddy(
         f"logged {when}",
     ]
 
-    rows = max(len(art_lines), len(meta_lines))
     pad_target = art_width + BUDDY_ART_PAD
     out: list[str] = []
-    for i in range(rows):
+    for i in range(BUDDY_FIXED_ROWS):
         art = art_lines[i] if i < len(art_lines) else ""
         visible = _strip_ansi_len(art)
         spacer = " " * max(0, pad_target - visible)
