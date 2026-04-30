@@ -208,6 +208,10 @@ def render_buddy(
         project_label or "",
         f"logged {when}",
     ]
+    # Right-pad each meta line to a common width so every output row ends at
+    # the same column. Without this, rows with short / empty meta look "shifted
+    # left" relative to the longest meta row.
+    meta_pad_target = max((_strip_ansi_len(m) for m in meta_lines), default=0)
 
     pad_target = art_width + BUDDY_ART_PAD
     out: list[str] = []
@@ -216,5 +220,6 @@ def render_buddy(
         visible = _strip_ansi_len(art)
         spacer = " " * max(0, pad_target - visible)
         meta = meta_lines[i] if i < len(meta_lines) else ""
+        meta = meta + " " * max(0, meta_pad_target - _strip_ansi_len(meta))
         out.append(f"{art}{RESET}{spacer}{meta}")
     return "\n".join(out)

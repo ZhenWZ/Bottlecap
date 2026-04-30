@@ -28,9 +28,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 EMPTY_STATUS_HINT = "🍾  bottlecap ready — try /bottlecap:sip <drink>"
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 RESET = "\x1b[0m"
-GAP = 2           # min spaces between upstream column and buddy column.
-RIGHT_MARGIN = 20 # leave room for Claude Code's own UI overlays (token counter,
-                  # auto-mode hint) that sit on the right edge of the statusline.
+GAP = 2                  # min spaces between upstream column and buddy column.
+RIGHT_MARGIN = 20        # leave room for Claude Code's own UI overlays (token
+                         # counter, auto-mode hint) that sit on the right edge.
+STATUS_RESERVE_ROWS = 2  # blank trailing rows so Claude Code paints its
+                         # status (tokens / auto-mode hint) on dedicated rows
+                         # instead of overlapping the buddy.
 
 
 def _visible_width(line: str) -> int:
@@ -84,11 +87,7 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
     if row is None:
         return EMPTY_STATUS_HINT, upstream
 
-    # Prefer a hand-crafted buddy-sized sticker when it exists (cleaner art at
-    # 8×8 than a runtime thumbnail of the full 32×32 card).
-    buddy_sticker = STICKERS_DIR / "common" / "latte_buddy.png"
-    full_sticker = STICKERS_DIR / "common" / "latte.png"
-    sticker = buddy_sticker if buddy_sticker.exists() else full_sticker
+    sticker = STICKERS_DIR / "common" / "latte.png"
     if not sticker.exists():
         return EMPTY_STATUS_HINT, upstream
 
@@ -175,11 +174,13 @@ def main() -> int:
         if upstream_cmd:
             up_out = _run_upstream(upstream_cmd, stdin_data)
             sys.stdout.write(_combine(up_out, buddy))
+            sys.stdout.write("\n" * STATUS_RESERVE_ROWS)
         elif buddy:
             # Solo mode: still anchor buddy to the right edge so it sits in the
             # same place users expect from wrap mode. _combine with empty
             # upstream handles the math.
             sys.stdout.write(_combine("", buddy))
+            sys.stdout.write("\n" * STATUS_RESERVE_ROWS)
         # else: no upstream, no buddy → empty stdout (statusline blanks out).
     except Exception:
         # Fail silent — statusline must never break the host TUI.
