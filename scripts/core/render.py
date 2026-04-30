@@ -185,7 +185,6 @@ def render_buddy(
     drink_name: str,
     category: str,
     when: str,
-    project_label: Optional[str],
 ) -> str:
     img = Image.open(sticker_path).convert("RGBA")
     # BOX averages each 4×4 source block; NEAREST picked only the top-left
@@ -216,12 +215,21 @@ def render_buddy(
                 px[x, top_y] = bot
     art_lines = _render_pixel_grid(img)
     art_width = img.size[0]
+    # Drop leading fully-transparent char rows so the visible cup starts on
+    # the same row as the drink name. Sprites like the latte have an empty
+    # top row (steam area) that otherwise pushes the cup down one line
+    # below the meta. We trim instead of resizing so the art shape is
+    # preserved exactly — just shifted up.
+    import re as _re
+    def _is_blank_row(s: str) -> bool:
+        return not _re.sub(r"\x1b\[[0-9;]*m", "", s).strip()
+    while art_lines and _is_blank_row(art_lines[0]):
+        art_lines = art_lines[1:]
 
     glyph = _CATEGORY_GLYPH.get(category, "🍶")
     rarity_label = rarity.value.upper()
     meta_lines = [
         f"{glyph} {drink_name} · {rarity_label}",
-        project_label or "",
         f"logged {when}",
     ]
     # Right-pad each meta line to a common width so every output row ends at
