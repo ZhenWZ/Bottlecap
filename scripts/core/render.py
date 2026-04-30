@@ -145,3 +145,52 @@ def render_card(
     footer = f"{glyph} {drink_name} · {rarity_label} · {when}{project_chunk}"
 
     return "\n".join([*bordered, footer])
+
+
+# Buddy: smaller layout meant to live in a multi-line statusline. We downscale
+# the source 32×32 sticker (NEAREST keeps the pixel-art look) and place 3 lines
+# of metadata to the right of the art column.
+BUDDY_PIXEL_SIZE = 12   # → 12 cols × 6 rows of half-block characters.
+BUDDY_ART_PAD = 2       # spaces between art and metadata.
+
+
+def _strip_ansi_len(s: str) -> int:
+    # Visual width assuming each cell is 1 column. Half-block art emits one
+    # character per source column; metadata is plain text. Good enough to
+    # right-pad art lines so metadata starts at a fixed column.
+    import re
+    return len(re.sub(r"\x1b\[[0-9;]*m", "", s))
+
+
+def render_buddy(
+    sticker_path: Path,
+    rarity: Rarity,
+    *,
+    drink_name: str,
+    category: str,
+    when: str,
+    project_label: Optional[str],
+) -> str:
+    img = Image.open(sticker_path).convert("RGBA")
+    img.thumbnail((BUDDY_PIXEL_SIZE, BUDDY_PIXEL_SIZE), Image.NEAREST)
+    art_lines = _render_pixel_grid(img)
+    art_width = img.size[0]
+
+    glyph = _CATEGORY_GLYPH.get(category, "🍶")
+    rarity_label = rarity.value.upper()
+    meta_lines = [
+        f"{glyph} {drink_name} · {rarity_label}",
+        project_label or "",
+        f"logged {when}",
+    ]
+
+    rows = max(len(art_lines), len(meta_lines))
+    pad_target = art_width + BUDDY_ART_PAD
+    out: list[str] = []
+    for i in range(rows):
+        art = art_lines[i] if i < len(art_lines) else ""
+        visible = _strip_ansi_len(art)
+        spacer = " " * max(0, pad_target - visible)
+        meta = meta_lines[i] if i < len(meta_lines) else ""
+        out.append(f"{art}{RESET}{spacer}{meta}")
+    return "\n".join(out)

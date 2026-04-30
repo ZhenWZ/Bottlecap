@@ -22,6 +22,12 @@ Phase 0 只是**最小验证闭环**。目的是先消除技术不确定性（pl
 - 稀有度 3 档：COMMON / SILVER（≥23:00 或 4h+ session）/ GOLD（凌晨 3–5 点）
 - 项目归因：自动绑定 `cwd` 仓库名 + git 分支
 
+**Buddy（feat/buddy 分支，实验中）**
+
+- `/sip-buddy-setup` 把 buddy 接到 `~/.claude/settings.json` 的 `statusLine`（一次性，可 `--remove` 卸；检测到已有 statusLine 如 claude-hud 会拒绝覆盖）
+- `/sip-buddy on|off|toggle|status` 控制 buddy 是否常驻
+- statusline 自动展示**最近一杯**：12×12 缩放像素杯 + 饮料名 / 项目 / 时间，每次按键刷新
+
 **Phase 0 不做（留给后续阶段）**
 
 - 模糊匹配（rapidfuzz / 拼音）—— 现在只接受精确匹配 + 别名
@@ -56,7 +62,21 @@ Phase 0 只用到 `Pillow`。`pyproject.toml` 里也声明了 `rapidfuzz` / `pyp
   └─ logged #1
 ```
 
-### 3. 也可以脱离 Claude Code 直接跑（用于调试 / 验证渲染）
+### 3. 启用 buddy（feat/buddy 分支）
+
+Buddy 把"最近一杯"常驻到底部 statusline，每次按键刷新：
+
+```text
+/sip-buddy-setup       # 一次性把 statusLine 写入 ~/.claude/settings.json
+/sip-buddy on          # 打开 buddy
+/bottlecap:sip latte   # 喝一杯，buddy 自动更新
+/sip-buddy off         # 暂停（不卸 statusLine）
+/sip-buddy-setup --remove   # 彻底卸 statusLine
+```
+
+如果你已经在用 `claude-hud` 或别的 statusline，`/sip-buddy-setup` 会**拒绝覆盖**并打印当前配置 — 此时只能手动二选一。
+
+### 4. 也可以脱离 Claude Code 直接跑（用于调试 / 验证渲染）
 
 ```bash
 python3 scripts/cmd_sip.py 拿铁
