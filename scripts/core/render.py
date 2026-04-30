@@ -187,15 +187,14 @@ def render_buddy(
     when: str,
     project_label: Optional[str],
 ) -> str:
-    # Prefer a sibling `*_buddy.png` if present (hand-tuned at native buddy
-    # size). The 32×32 sticker → thumbnail path squashes sparse details like
-    # steam wisps into nothing, so the buddy variant exists specifically to
-    # keep the silhouette readable at small sizes.
-    buddy_variant = sticker_path.with_name(sticker_path.stem + "_buddy" + sticker_path.suffix)
-    if buddy_variant.exists():
-        img = Image.open(buddy_variant).convert("RGBA")
-    else:
-        img = Image.open(sticker_path).convert("RGBA")
+    img = Image.open(sticker_path).convert("RGBA")
+    # If we got handed a sticker bigger than the buddy box, crop transparent
+    # borders first (NEAREST otherwise drops sparse features like steam wisps
+    # and leaves the first row empty) and downscale.
+    if max(img.size) > BUDDY_PIXEL_SIZE:
+        bbox = img.getbbox()
+        if bbox:
+            img = img.crop(bbox)
         img.thumbnail((BUDDY_PIXEL_SIZE, BUDDY_PIXEL_SIZE), Image.NEAREST)
     art_lines = _render_pixel_grid(img)
     art_width = img.size[0]

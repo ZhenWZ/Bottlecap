@@ -28,9 +28,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 EMPTY_STATUS_HINT = "🍾  bottlecap ready — try /bottlecap:sip <drink>"
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 RESET = "\x1b[0m"
-GAP = 2          # min spaces between upstream column and buddy column.
-RIGHT_MARGIN = 4 # small slack from the right edge so the buddy doesn't bleed
-                 # past wide-char counting errors / occasional Claude Code overlays.
+GAP = 2           # min spaces between upstream column and buddy column.
+RIGHT_MARGIN = 20 # leave room for Claude Code's own UI overlays (token counter,
+                  # auto-mode hint) that sit on the right edge of the statusline.
 
 
 def _visible_width(line: str) -> int:
@@ -84,7 +84,11 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
     if row is None:
         return EMPTY_STATUS_HINT, upstream
 
-    sticker = STICKERS_DIR / "common" / "latte.png"
+    # Prefer a hand-crafted buddy-sized sticker when it exists (cleaner art at
+    # 8×8 than a runtime thumbnail of the full 32×32 card).
+    buddy_sticker = STICKERS_DIR / "common" / "latte_buddy.png"
+    full_sticker = STICKERS_DIR / "common" / "latte.png"
+    sticker = buddy_sticker if buddy_sticker.exists() else full_sticker
     if not sticker.exists():
         return EMPTY_STATUS_HINT, upstream
 
