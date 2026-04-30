@@ -12,6 +12,7 @@ from .rarity import Rarity
 RESET = "\x1b[0m"
 HALF_UPPER = "▀"  # fg = top pixel, bg = bottom pixel.
 HALF_LOWER = "▄"  # fg = bottom pixel, bg = top pixel.
+FULL_BLOCK = "█"  # solid cell — single fg color, no bg dependency.
 
 # Per-rarity border glyphs and accent colors. COMMON has no border.
 _BORDERS = {
@@ -178,6 +179,47 @@ def _strip_ansi_len(s: str) -> int:
     return width
 
 
+def _render_full_block_grid(img: Image.Image) -> list[str]:
+    """Buddy-only renderer: emit literal █ for every opaque cell, with one
+    averaged color when both pixel halves are opaque.
+
+    Why not reuse `_render_pixel_grid` (▀/▄ + fg/bg)? Warp and some other
+    terminals render `▀` with fg≠bg differently from `▀` with fg=bg — likely
+    a glyph substitution or a different anti-aliasing path. Cells in the
+    cup body have distinct top/bot colors after BOX downscaling, while
+    cells in the saucer end up with fg=bg. The two render paths have
+    sub-pixel horizontal offsets, which read as "the bottom rows are
+    shifted left a few pixels". Using `█` everywhere makes every cell go
+    through the same glyph + rasterization path, so all rows align."""
+    img = img.convert("RGBA")
+    w, h = img.size
+    if h % 2 == 1:
+        new = Image.new("RGBA", (w, h + 1), (0, 0, 0, 0))
+        new.paste(img, (0, 0))
+        img = new
+        h += 1
+    pixels = img.load()
+    lines: list[str] = []
+    for y in range(0, h, 2):
+        parts: list[str] = []
+        for x in range(w):
+            top, bot = pixels[x, y], pixels[x, y + 1]
+            t_op, b_op = _is_opaque(top), _is_opaque(bot)
+            if not t_op and not b_op:
+                parts.append(RESET + " ")
+            elif t_op and b_op:
+                r = (top[0] + bot[0]) // 2
+                g = (top[1] + bot[1]) // 2
+                b = (top[2] + bot[2]) // 2
+                parts.append(_fg(r, g, b) + FULL_BLOCK)
+            else:
+                src = top if t_op else bot
+                parts.append(_fg(*_rgb(src)) + FULL_BLOCK)
+        parts.append(RESET)
+        lines.append("".join(parts))
+    return lines
+
+
 def render_buddy(
     sticker_path: Path,
     rarity: Rarity,
@@ -187,7 +229,15 @@ def render_buddy(
     when: str,
 ) -> str:
     img = Image.open(sticker_path).convert("RGBA")
-    # BOX averages each 4×4 source block; NEAREST picked only the top-left
+    # Crop transparent borders before downscaling. Source sprites have
+    # variable padding around the artwork; without this, the buddy ends up
+    # with empty rows / columns at its edges, which both looks sloppy and
+    # prevents the art from sitting flush against the right edge in
+    # statusline._combine.
+    bbox = img.getbbox()
+    if bbox is not None:
+        img = img.crop(bbox)
+    # BOX averages each source block; NEAREST picked only the top-left
     # pixel and dropped features that didn't land on the sample grid (notably
     # the saucer in the bottom row). Threshold alpha back to {0, 255} so the
     # result keeps a crisp pixel-art look — only the *color* is averaged.
@@ -197,24 +247,7 @@ def render_buddy(
         for x in range(img.size[0]):
             r, g, b, a = px[x, y]
             px[x, y] = (0, 0, 0, 0) if a < 64 else (r, g, b, 255)
-    # Promote half-block cells to full blocks. Each char row pairs two pixel
-    # rows; when only one is opaque the cell renders as ▀ or ▄, which Warp
-    # and some other terminals draw with a sub-pixel horizontal offset
-    # relative to the full block █ — that's the "buddy last row shifted left"
-    # effect the user reported. Copying the opaque half into the empty half
-    # makes every cell a full block, killing the disparity.
-    for cy in range(BUDDY_FIXED_ROWS):
-        top_y, bot_y = cy * 2, cy * 2 + 1
-        if bot_y >= img.size[1]:
-            break
-        for x in range(img.size[0]):
-            top, bot = px[x, top_y], px[x, bot_y]
-            if top[3] == 255 and bot[3] == 0:
-                px[x, bot_y] = top
-            elif bot[3] == 255 and top[3] == 0:
-                px[x, top_y] = bot
-    art_lines = _render_pixel_grid(img)
-    art_width = img.size[0]
+    art_lines = _render_full_block_grid(img)
 
     glyph = _CATEGORY_GLYPH.get(category, "🍶")
     rarity_label = rarity.value.upper()
@@ -222,18 +255,18 @@ def render_buddy(
         f"{glyph} {drink_name} · {rarity_label}",
         f"logged {when}",
     ]
-    # Right-pad each meta line to a common width so every output row ends at
-    # the same column. Without this, rows with short / empty meta look "shifted
-    # left" relative to the longest meta row.
+    # All meta blocks share a width so the art column lines up across rows
+    # (rows with no meta still consume the same horizontal space).
     meta_pad_target = max((_strip_ansi_len(m) for m in meta_lines), default=0)
 
-    pad_target = art_width + BUDDY_ART_PAD
+    # Layout: meta LEFT, art RIGHT. Combined with right-anchoring in
+    # statusline._combine, this puts the art glyphs flush against the
+    # terminal's right edge — which is what users expect when they see
+    # claude-hud / token counter on the left and buddy "in the corner".
     out: list[str] = []
     for i in range(BUDDY_FIXED_ROWS):
         art = art_lines[i] if i < len(art_lines) else ""
-        visible = _strip_ansi_len(art)
-        spacer = " " * max(0, pad_target - visible)
         meta = meta_lines[i] if i < len(meta_lines) else ""
-        meta = meta + " " * max(0, meta_pad_target - _strip_ansi_len(meta))
-        out.append(f"{art}{RESET}{spacer}{meta}")
+        meta_padded = meta + " " * max(0, meta_pad_target - _strip_ansi_len(meta))
+        out.append(f"{meta_padded}{' ' * BUDDY_ART_PAD}{art}{RESET}")
     return "\n".join(out)
