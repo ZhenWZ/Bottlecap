@@ -6,10 +6,21 @@ expose `statusLine`). The community pattern is a one-shot setup command that
 edits the user's settings.json. We follow claude-hud:setup's lead.
 
 Modes:
-  install (default)   write statusLine if absent / refuse if foreign
+  install (default)   write statusLine if absent / exit 4 (conflict) if foreign,
+                      so the slash command can prompt the user via AskUserQuestion
+  --force             overwrite an existing foreign statusline (no upstream stash)
   --wrap              run alongside an existing statusline (claude-hud, etc.):
                       stash its command, install ours, render buddy on the right
   --remove            uninstall. If we wrapped a foreign command, restore it.
+
+Exit codes:
+  0   ok
+  1   benign error (no upstream to remove, foreign on remove, etc.)
+  2   usage error
+  3   settings.json not valid JSON
+  4   conflict: a foreign statusLine exists; caller should ask the user how
+      to handle it (overwrite / wrap / cancel) and re-invoke with --force or
+      --wrap accordingly
 """
 from __future__ import annotations
 
@@ -78,7 +89,7 @@ def _get_upstream() -> str | None:
         return db.get_meta(conn, "upstream_statusline_cmd")
 
 
-def install() -> int:
+def install(force: bool = False) -> int:
     data = _load(SETTINGS_PATH)
     existing = data.get("statusLine")
 
@@ -90,20 +101,25 @@ def install() -> int:
         print(f"✓ buddy statusline 已更新（指向 {STATUSLINE_SCRIPT}）")
         return 0
 
-    if existing:
-        print("⚠️  已检测到现有 statusLine 配置：")
-        print("    " + json.dumps(existing, ensure_ascii=False))
-        print("    bottlecap 不会自动覆盖。可选：")
-        print("    1) /sip-buddy-setup --wrap   # 把它放在左边，buddy 在右边")
-        print("    2) 删除现有 statusLine 后再跑 /sip-buddy-setup")
-        return 1
+    if existing and not force:
+        # Signal a conflict to the caller (the slash command markdown turns
+        # this into a 3-choice AskUserQuestion: overwrite / wrap / cancel).
+        print("CONFLICT: 已检测到现有 statusLine 配置")
+        print("EXISTING: " + json.dumps(existing, ensure_ascii=False))
+        return 4
 
     if SETTINGS_PATH.exists():
         bak = _backup(SETTINGS_PATH)
         print(f"  备份: {bak}")
     data["statusLine"] = _statusline_block()
+    # Force-overwrite must not leave a stale upstream from a prior --wrap.
+    if force:
+        _set_upstream(None)
     _save(SETTINGS_PATH, data)
-    print(f"✓ buddy statusline 已写入 {SETTINGS_PATH}")
+    if existing and force:
+        print(f"✓ 已覆盖原 statusLine，写入 buddy 到 {SETTINGS_PATH}")
+    else:
+        print(f"✓ buddy statusline 已写入 {SETTINGS_PATH}")
     print("  下一步: 运行 /sip-buddy on 打开 buddy，然后 /reload-plugins 或重启 Claude Code")
     return 0
 
@@ -178,9 +194,11 @@ def main(argv: list[str]) -> int:
         return remove()
     if arg in ("--wrap", "wrap"):
         return wrap()
+    if arg in ("--force", "force", "--overwrite"):
+        return install(force=True)
     if arg in ("", "install", "--install"):
-        return install()
-    print("用法: /sip-buddy-setup [--wrap | --remove]", file=sys.stderr)
+        return install(force=False)
+    print("用法: /sip-buddy-setup [--wrap | --force | --remove]", file=sys.stderr)
     return 2
 
 
