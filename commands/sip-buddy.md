@@ -1,5 +1,5 @@
 ---
-description: 打开 / 关闭常驻 buddy（在 statusline 显示最近一杯）。
+description: Toggle the buddy that pins your latest sip to the statusline.
 argument-hint: on|off|toggle|status
 ---
 

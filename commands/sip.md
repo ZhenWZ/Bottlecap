@@ -1,14 +1,16 @@
 ---
-description: 给当前正在喝的饮料打卡，绑定 cwd / git branch / 时间，渲染像素瓶盖卡。
-argument-hint: <饮料名> [备注…]
+description: Log a drink — bind it to cwd / git branch / time and render a pixel bottlecap card.
+argument-hint: <drink-name> [note...]
 ---
 
 Run the script below. Pass `$ARGUMENTS` through verbatim.
 
 The script's stdout contains ANSI escape sequences for the pixel card; the
 bash tool's own output display already renders it for the user. **Do not
-re-print, paraphrase, summarize, or comment on the output** — your reply after
-the tool call should be empty.
+re-print, paraphrase, summarize, or comment on the output.** Reply with a
+single `🍾` and nothing else — Claude Code only refreshes the statusline on
+assistant message completion, so an empty reply leaves the buddy showing the
+previous sip until the next keystroke.
 
 If the script exits non-zero, surface the stderr message in one short line and
 do not retry.

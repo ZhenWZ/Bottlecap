@@ -8,8 +8,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from core import db  # noqa: E402
+from core.i18n import current_lang, t  # noqa: E402
 
 VALID = {"on", "off", "toggle", "status", ""}
+
+# `/sip-buddy` shows an example drink in the empty-state hint. Picking the one
+# that exists in seed data and reads naturally in each language; resolving via
+# display_name keeps a single source of truth.
+_EXAMPLE_DRINK = {"en": "latte", "zh": "拿铁"}
 
 
 def _state_label(value: str | None) -> str:
@@ -21,7 +27,7 @@ def main(argv: list[str]) -> int:
     if sub == "":
         sub = "status"
     if sub not in VALID:
-        print(f"用法: /sip-buddy on|off|toggle|status", file=sys.stderr)
+        print(t("buddy.usage"), file=sys.stderr)
         return 2
 
     with db.connect() as conn:
@@ -49,28 +55,47 @@ def main(argv: list[str]) -> int:
         ).fetchone()
 
     label = _state_label(new)
+    lang = current_lang()
     if sub == "status":
-        print(f"buddy: {label}")
+        print(t("buddy.status_line", state=label))
     elif new == cur:
-        print(f"buddy 已经是 {label}（无变化）")
+        print(t("buddy.no_change", state=label))
     else:
-        suffix = " — 按任意键 statusline 会刷新" if new == "1" else ""
-        print(f"buddy → {label}{suffix}")
+        suffix = t("buddy.refresh_hint") if new == "1" else ""
+        print(t("buddy.changed", state=label, suffix=suffix))
 
     if latest:
         when = latest["logged_at"]
         if "T" in when and len(when) >= 16:
             when = when[5:16].replace("T", " ")
-        print(f"  最近一杯: {latest['canonical_name']} · {latest['rarity']} · {when} · {latest['project_name'] or '-'}")
+        from core import catalog  # noqa: WPS433
+        # Reconstruct just enough of a Drink to localize the name.
+        drink_label = catalog.display_name(
+            catalog.Drink(
+                id=0,
+                canonical_name=latest["canonical_name"],
+                category="",
+                aliases=[],
+                display_en=catalog._seed_display_en().get(latest["canonical_name"]),
+            ),
+            lang,
+        )
+        print(t(
+            "buddy.latest",
+            name=drink_label,
+            rarity=latest["rarity"],
+            when=when,
+            project=latest["project_name"] or "-",
+        ))
     else:
-        print("  还没有打卡记录 — 试试 /bottlecap:sip 拿铁")
+        print(t("buddy.no_logs", example=_EXAMPLE_DRINK[lang]))
 
     if sub != "status" and new == "1":
         # First-run nudge if statusline is not wired up.
         from core.config import PLUGIN_ROOT  # noqa: WPS433
         settings = Path.home() / ".claude" / "settings.json"
         if not _settings_points_at_us(settings, PLUGIN_ROOT):
-            print("  提示: 还没接 statusline，运行 /sip-buddy-setup 一次性配置。")
+            print(t("buddy.statusline_hint"))
     return 0
 
 

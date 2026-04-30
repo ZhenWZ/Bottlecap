@@ -6,6 +6,7 @@ from typing import Optional
 
 from PIL import Image
 
+from .i18n import t
 from .rarity import Rarity
 
 # ANSI helpers
@@ -230,7 +231,7 @@ def render_buddy(
     rarity_label = rarity.value.upper()
     meta_lines = [
         f"{glyph} {drink_name} · {rarity_label}",
-        f"logged {when}",
+        t("buddy.logged_at", time=when),
     ]
     # Right-pad each meta line to a common width so every output row ends at
     # the same column. Without this, rows with short / empty meta look "shifted
