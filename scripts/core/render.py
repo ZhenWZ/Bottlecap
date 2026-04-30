@@ -145,3 +145,81 @@ def render_card(
     footer = f"{glyph} {drink_name} · {rarity_label} · {when}{project_chunk}"
 
     return "\n".join([*bordered, footer])
+
+
+# Buddy: smaller layout meant to live in a multi-line statusline. We downscale
+# the source 32×32 sticker (NEAREST keeps the pixel-art look) and place 3 lines
+# of metadata to the right of the art column.
+BUDDY_PIXEL_SIZE = 8    # → 8 cols × 4 rows of half-block characters.
+BUDDY_ART_PAD = 2       # spaces between art and metadata.
+BUDDY_FIXED_ROWS = 4    # always emit exactly this many rows so the statusline
+                        # height stays stable as content shifts.
+
+
+def _strip_ansi_len(s: str) -> int:
+    """Visual column width: ANSI-stripped, wide-char-aware.
+
+    CJK characters and most emoji render in 2 cells in modern terminals, so
+    `len()` undercounts. Without this, buddy art and meta misalign whenever
+    the drink name has Chinese characters.
+    """
+    import re
+    import unicodedata
+    stripped = re.sub(r"\x1b\[[0-9;]*m", "", s)
+    width = 0
+    for ch in stripped:
+        if unicodedata.east_asian_width(ch) in ("W", "F"):
+            width += 2
+        elif 0x2600 <= ord(ch) <= 0x27BF or 0x1F300 <= ord(ch) <= 0x1FAFF:
+            # Misc symbols + emoji blocks; most terminals render as 2 cells.
+            width += 2
+        else:
+            width += 1
+    return width
+
+
+def render_buddy(
+    sticker_path: Path,
+    rarity: Rarity,
+    *,
+    drink_name: str,
+    category: str,
+    when: str,
+    project_label: Optional[str],
+) -> str:
+    img = Image.open(sticker_path).convert("RGBA")
+    # BOX averages each 4×4 source block; NEAREST picked only the top-left
+    # pixel and dropped features that didn't land on the sample grid (notably
+    # the saucer in the bottom row). Threshold alpha back to {0, 255} so the
+    # result keeps a crisp pixel-art look — only the *color* is averaged.
+    img.thumbnail((BUDDY_PIXEL_SIZE, BUDDY_PIXEL_SIZE), Image.BOX)
+    px = img.load()
+    for y in range(img.size[1]):
+        for x in range(img.size[0]):
+            r, g, b, a = px[x, y]
+            px[x, y] = (0, 0, 0, 0) if a < 64 else (r, g, b, 255)
+    art_lines = _render_pixel_grid(img)
+    art_width = img.size[0]
+
+    glyph = _CATEGORY_GLYPH.get(category, "🍶")
+    rarity_label = rarity.value.upper()
+    meta_lines = [
+        f"{glyph} {drink_name} · {rarity_label}",
+        project_label or "",
+        f"logged {when}",
+    ]
+    # Right-pad each meta line to a common width so every output row ends at
+    # the same column. Without this, rows with short / empty meta look "shifted
+    # left" relative to the longest meta row.
+    meta_pad_target = max((_strip_ansi_len(m) for m in meta_lines), default=0)
+
+    pad_target = art_width + BUDDY_ART_PAD
+    out: list[str] = []
+    for i in range(BUDDY_FIXED_ROWS):
+        art = art_lines[i] if i < len(art_lines) else ""
+        visible = _strip_ansi_len(art)
+        spacer = " " * max(0, pad_target - visible)
+        meta = meta_lines[i] if i < len(meta_lines) else ""
+        meta = meta + " " * max(0, meta_pad_target - _strip_ansi_len(meta))
+        out.append(f"{art}{RESET}{spacer}{meta}")
+    return "\n".join(out)

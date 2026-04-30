@@ -91,6 +91,20 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         conn.commit()
 
 
+def get_meta(conn: sqlite3.Connection, key: str, default: str | None = None) -> str | None:
+    row = conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES(?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, value),
+    )
+    conn.commit()
+
+
 @contextmanager
 def connect() -> Iterator[sqlite3.Connection]:
     ensure_data_home()
