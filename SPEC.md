@@ -78,7 +78,7 @@ LLM 生成一份带固定栏目结构的 narrative slides（参考 Spotify Wrapp
 | `/sip-recipe <名字>` | 配方查看；`new` 子命令创建自定义配方；`new --drink` 创建并立即打卡 |
 | `/sip-export [last\|YYYY-MM]` | 把卡片墙 / 月度回顾导出 PNG，路径自动复制到剪贴板 |
 | `/sip-buddy on\|off\|toggle\|status` | 控制 buddy 是否常驻 statusline |
-| `/sip-buddy-setup [--remove]` | 把 buddy 的 statusline 写入 / 移出 `~/.claude/settings.json` |
+| `/sip-buddy-setup [--wrap\|--remove]` | 写入 / wrap / 移出 `~/.claude/settings.json` 的 statusLine。`--wrap` 把已有 statusline（如 claude-hud）放在左侧，buddy 在右侧 |
 
 外加一个被动 hook：
 

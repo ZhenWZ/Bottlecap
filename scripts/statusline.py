@@ -2,13 +2,22 @@
 """Bottlecap buddy — statusline renderer.
 
 Claude Code calls this every few hundred ms while the user is in a session,
-piping a JSON blob to stdin (we ignore it). Whatever this prints to stdout
-becomes the bottom statusline. Errors must never escape — Claude Code keeps
-the previous statusline if we exit non-zero, but a noisy traceback on stderr
-clutters the user's terminal. So: best effort, fail silent.
+piping a JSON blob to stdin. Whatever this prints to stdout becomes the
+bottom statusline. Errors must never escape — Claude Code keeps the previous
+statusline if we exit non-zero, but a noisy traceback on stderr clutters the
+user's terminal. So: best effort, fail silent.
+
+Two modes:
+  - solo:  output our buddy art + meta.
+  - wrap:  meta.upstream_statusline_cmd is set (e.g. claude-hud). Run it with
+           the same stdin, then merge buddy on the right of each line.
 """
 from __future__ import annotations
 
+import os
+import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
@@ -16,16 +25,35 @@ from typing import Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 EMPTY_STATUS_HINT = "🍾  bottlecap ready — try /bottlecap:sip <drink>"
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+RESET = "\x1b[0m"
+GAP = 2  # min spaces between upstream column and buddy column.
 
 
-def _render() -> Optional[str]:
-    from core import db, render  # local import: keeps cold-start tiny on disabled path
+def _visible_width(line: str) -> int:
+    return len(ANSI_RE.sub("", line))
+
+
+def _terminal_width(default: int = 120) -> int:
+    cols = os.environ.get("COLUMNS")
+    if cols and cols.isdigit():
+        return int(cols)
+    try:
+        return shutil.get_terminal_size((default, 24)).columns
+    except Exception:
+        return default
+
+
+def _render_buddy() -> tuple[Optional[str], str | None]:
+    """Returns (buddy_text, upstream_cmd). buddy_text is None when buddy is off."""
+    from core import db, render
     from core.config import STICKERS_DIR
     from core.rarity import Rarity
 
     with db.connect() as conn:
+        upstream = db.get_meta(conn, "upstream_statusline_cmd")
         if db.get_meta(conn, "buddy_enabled", "0") != "1":
-            return None
+            return None, upstream
 
         row = conn.execute(
             """
@@ -39,18 +67,17 @@ def _render() -> Optional[str]:
         ).fetchone()
 
     if row is None:
-        return EMPTY_STATUS_HINT
+        return EMPTY_STATUS_HINT, upstream
 
     sticker = STICKERS_DIR / "common" / "latte.png"
     if not sticker.exists():
-        return EMPTY_STATUS_HINT
+        return EMPTY_STATUS_HINT, upstream
 
     project = row["project_name"] or ""
     if row["git_branch"] and row["git_branch"] != "HEAD":
         project = f"{project}@{row['git_branch']}"
 
     when = row["logged_at"]
-    # Trim ISO timestamp to HH:MM for compactness.
     if "T" in when and len(when) >= 16:
         when = when[11:16]
 
@@ -59,7 +86,7 @@ def _render() -> Optional[str]:
     except ValueError:
         rarity = Rarity.COMMON
 
-    return render.render_buddy(
+    buddy = render.render_buddy(
         sticker,
         rarity,
         drink_name=row["canonical_name"],
@@ -67,18 +94,71 @@ def _render() -> Optional[str]:
         when=when,
         project_label=project,
     )
+    return buddy, upstream
+
+
+def _run_upstream(cmd: str, stdin_data: str, timeout: float = 2.0) -> str:
+    try:
+        p = subprocess.run(
+            cmd,
+            shell=True,
+            input=stdin_data,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return p.stdout or ""
+    except Exception:
+        return ""
+
+
+def _combine(upstream_out: str, buddy: str | None) -> str:
+    """Merge upstream's output (left) with buddy (right), line by line.
+
+    All buddy lines are anchored to the same column so the art stays aligned
+    even when upstream rows have wildly different widths. The anchor column is
+    `max(longest upstream line, width - buddy_width - GAP)` — picks "fit
+    inside terminal" when there's room, and "don't overlap upstream" when
+    upstream is too wide (terminal will wrap that line, which is the lesser
+    evil vs. mangling ANSI by truncating mid-sequence).
+    """
+    up_lines = upstream_out.rstrip("\n").split("\n") if upstream_out else [""]
+    bud_lines = buddy.split("\n") if buddy else []
+    if not bud_lines:
+        return upstream_out.rstrip("\n")
+
+    bud_width = max((_visible_width(l) for l in bud_lines), default=0)
+    width = _terminal_width()
+    longest_up = max((_visible_width(l) for l in up_lines), default=0)
+    target_left = max(longest_up, width - bud_width - GAP)
+
+    n = max(len(up_lines), len(bud_lines))
+    out: list[str] = []
+    for i in range(n):
+        up = up_lines[i] if i < len(up_lines) else ""
+        bud = bud_lines[i] if i < len(bud_lines) else ""
+        pad = max(0, target_left - _visible_width(up))
+        # RESET before spacer wipes any leftover bg from upstream.
+        out.append(f"{up}{RESET}{' ' * pad}{' ' * GAP}{bud}")
+    return "\n".join(out)
 
 
 def main() -> int:
+    stdin_data = ""
     try:
-        # Drain stdin so Claude Code's pipe doesn't block.
         try:
-            sys.stdin.read()
+            stdin_data = sys.stdin.read()
         except Exception:
             pass
-        out = _render()
-        if out:
-            sys.stdout.write(out)
+
+        buddy, upstream_cmd = _render_buddy()
+
+        if upstream_cmd:
+            up_out = _run_upstream(upstream_cmd, stdin_data)
+            sys.stdout.write(_combine(up_out, buddy))
+        elif buddy:
+            sys.stdout.write(buddy)
+        # else: no upstream, no buddy → empty stdout (statusline blanks out).
     except Exception:
         # Fail silent — statusline must never break the host TUI.
         pass

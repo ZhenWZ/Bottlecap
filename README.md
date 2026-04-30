@@ -71,10 +71,30 @@ Buddy 把"最近一杯"常驻到底部 statusline，每次按键刷新：
 /sip-buddy on          # 打开 buddy
 /bottlecap:sip latte   # 喝一杯，buddy 自动更新
 /sip-buddy off         # 暂停（不卸 statusLine）
-/sip-buddy-setup --remove   # 彻底卸 statusLine
+/sip-buddy-setup --remove   # 彻底卸（如曾 wrap 别的 statusLine，会恢复回去）
 ```
 
-如果你已经在用 `claude-hud` 或别的 statusline，`/sip-buddy-setup` 会**拒绝覆盖**并打印当前配置 — 此时只能手动二选一。
+**和 `claude-hud` 等共存（wrap 模式）**：
+
+如果你已经在用别的 statusline，可以用 `--wrap` 让两者**叠在一行**——别人的输出在左边，buddy 像素卡在右边对齐：
+
+```text
+/sip-buddy-setup --wrap     # 把现有 statusLine.command 存成 upstream，包一层
+/sip-buddy on
+/reload-plugins
+```
+
+效果（终端宽度 ≥ 110 列推荐）：
+
+```
+[Sonnet 4.6 | Max]                                                  ▄▀         ☕ 拿铁 · SILVER
+Context ░░░░░░░░░░ 0% | Usage █████░░░░░ 54% (1h 22m / 5h)             ▄▄▄▄▄▄▄▄    Bottlecap@feat/buddy
+1 MCPs                                                              ▀▀▀▀▀▀▀▀▄   logged 23:08
+                                                                    ▀▀▀▀▀▀▀▀▀
+                                                                   ▄▀▀▀▀▀▀▀▀▄
+```
+
+终端窄于 100 列时上游可能换行，buddy 仍按"对齐到最长 upstream 行 + 两格 GAP"显示。`--remove` 会把原 statusLine 还回 `~/.claude/settings.json`。
 
 ### 4. 也可以脱离 Claude Code 直接跑（用于调试 / 验证渲染）
 
