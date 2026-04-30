@@ -60,6 +60,8 @@ Entry-point scripts use `sys.path.insert(0, scripts_dir)` so `from core import .
 
 `commands/*.md` files instruct Claude to **not re-print, paraphrase, or summarize** the script's stdout — the bash tool already shows it to the user. Preserve this when adding new commands. Surface stderr in one short line on non-zero exit; do not retry.
 
+`commands/sip.md` additionally requires a one-character ack reply (`🍾`). Reason: Claude Code refreshes the statusline only on **assistant message completion** ([statusline docs](https://code.claude.com/docs/en/statusline.md)); an empty reply skips the refresh, so the buddy keeps showing the previous sip until the next keystroke. Any non-empty assistant message is enough to trigger the repaint.
+
 ## Commands
 
 ```bash
