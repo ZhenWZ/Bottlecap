@@ -187,7 +187,15 @@ def render_buddy(
     when: str,
 ) -> str:
     img = Image.open(sticker_path).convert("RGBA")
-    # BOX averages each 4×4 source block; NEAREST picked only the top-left
+    # Crop transparent borders before downscaling so the buddy art doesn't
+    # waste a leading char row on empty pixels. Without this, the latte
+    # sprite (32×32 with transparent top) renders an empty first art row,
+    # which makes the drink-name meta line sit *above* the cup instead of
+    # next to it.
+    bbox = img.getbbox()
+    if bbox is not None:
+        img = img.crop(bbox)
+    # BOX averages each source block; NEAREST picked only the top-left
     # pixel and dropped features that didn't land on the sample grid (notably
     # the saucer in the bottom row). Threshold alpha back to {0, 255} so the
     # result keeps a crisp pixel-art look — only the *color* is averaged.
