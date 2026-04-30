@@ -155,11 +155,25 @@ BUDDY_ART_PAD = 2       # spaces between art and metadata.
 
 
 def _strip_ansi_len(s: str) -> int:
-    # Visual width assuming each cell is 1 column. Half-block art emits one
-    # character per source column; metadata is plain text. Good enough to
-    # right-pad art lines so metadata starts at a fixed column.
+    """Visual column width: ANSI-stripped, wide-char-aware.
+
+    CJK characters and most emoji render in 2 cells in modern terminals, so
+    `len()` undercounts. Without this, buddy art and meta misalign whenever
+    the drink name has Chinese characters.
+    """
     import re
-    return len(re.sub(r"\x1b\[[0-9;]*m", "", s))
+    import unicodedata
+    stripped = re.sub(r"\x1b\[[0-9;]*m", "", s)
+    width = 0
+    for ch in stripped:
+        if unicodedata.east_asian_width(ch) in ("W", "F"):
+            width += 2
+        elif 0x2600 <= ord(ch) <= 0x27BF or 0x1F300 <= ord(ch) <= 0x1FAFF:
+            # Misc symbols + emoji blocks; most terminals render as 2 cells.
+            width += 2
+        else:
+            width += 1
+    return width
 
 
 def render_buddy(

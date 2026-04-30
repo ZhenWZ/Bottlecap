@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Optional
 
@@ -27,11 +28,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 EMPTY_STATUS_HINT = "🍾  bottlecap ready — try /bottlecap:sip <drink>"
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 RESET = "\x1b[0m"
-GAP = 2  # min spaces between upstream column and buddy column.
+GAP = 2          # min spaces between upstream column and buddy column.
+RIGHT_MARGIN = 2 # extra slack from terminal's right edge to avoid Claude Code's `…` clip.
 
 
 def _visible_width(line: str) -> int:
-    return len(ANSI_RE.sub("", line))
+    """ANSI-stripped, wide-char-aware column width. CJK chars and emoji
+    occupy 2 cells in most terminals; `len()` undercounts and breaks the
+    right-edge alignment math."""
+    stripped = ANSI_RE.sub("", line)
+    width = 0
+    for ch in stripped:
+        if unicodedata.east_asian_width(ch) in ("W", "F"):
+            width += 2
+        elif 0x2600 <= ord(ch) <= 0x27BF or 0x1F300 <= ord(ch) <= 0x1FAFF:
+            width += 2
+        else:
+            width += 1
+    return width
 
 
 def _terminal_width(default: int = 120) -> int:
@@ -128,7 +142,7 @@ def _combine(upstream_out: str, buddy: str | None) -> str:
         return upstream_out.rstrip("\n")
 
     bud_width = max((_visible_width(l) for l in bud_lines), default=0)
-    width = _terminal_width()
+    width = _terminal_width() - RIGHT_MARGIN
     longest_up = max((_visible_width(l) for l in up_lines), default=0)
     target_left = max(longest_up, width - bud_width - GAP)
 
