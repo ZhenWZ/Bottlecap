@@ -157,7 +157,10 @@ def main() -> int:
             up_out = _run_upstream(upstream_cmd, stdin_data)
             sys.stdout.write(_combine(up_out, buddy))
         elif buddy:
-            sys.stdout.write(buddy)
+            # Solo mode: still anchor buddy to the right edge so it sits in the
+            # same place users expect from wrap mode. _combine with empty
+            # upstream handles the math.
+            sys.stdout.write(_combine("", buddy))
         # else: no upstream, no buddy → empty stdout (statusline blanks out).
     except Exception:
         # Fail silent — statusline must never break the host TUI.
