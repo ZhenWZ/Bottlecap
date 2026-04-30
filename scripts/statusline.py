@@ -36,20 +36,52 @@ STATUS_RESERVE_ROWS = 2  # blank trailing rows so Claude Code paints its
                          # instead of overlapping the buddy.
 
 
+def _char_width(ch: str) -> int:
+    """Visual cell width of a single char. CJK / emoji ≈ 2 in most modern
+    terminals; everything else is 1."""
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return 2
+    cp = ord(ch)
+    if 0x2600 <= cp <= 0x27BF or 0x1F300 <= cp <= 0x1FAFF:
+        return 2
+    return 1
+
+
 def _visible_width(line: str) -> int:
-    """ANSI-stripped, wide-char-aware column width. CJK chars and emoji
-    occupy 2 cells in most terminals; `len()` undercounts and breaks the
-    right-edge alignment math."""
-    stripped = ANSI_RE.sub("", line)
+    """ANSI-stripped, wide-char-aware column width."""
+    return sum(_char_width(ch) for ch in ANSI_RE.sub("", line))
+
+
+def _truncate_visible(line: str, max_width: int) -> str:
+    """Cut `line` to at most `max_width` visible columns. ANSI escape sequences
+    pass through unchanged. If anything was dropped, append `…` (1 col) to
+    signal truncation. Always ends with RESET so we don't leak SGR state into
+    the buddy column."""
+    if max_width <= 0:
+        return RESET
+    out: list[str] = []
     width = 0
-    for ch in stripped:
-        if unicodedata.east_asian_width(ch) in ("W", "F"):
-            width += 2
-        elif 0x2600 <= ord(ch) <= 0x27BF or 0x1F300 <= ord(ch) <= 0x1FAFF:
-            width += 2
-        else:
-            width += 1
-    return width
+    pos = 0
+    truncated = False
+    while pos < len(line):
+        m = ANSI_RE.match(line, pos)
+        if m:
+            out.append(m.group(0))
+            pos = m.end()
+            continue
+        ch = line[pos]
+        cw = _char_width(ch)
+        # Reserve 1 col for the ellipsis if we end up truncating.
+        if width + cw > max_width - 1:
+            truncated = True
+            break
+        out.append(ch)
+        width += cw
+        pos += 1
+    if truncated:
+        out.append("…")
+    out.append(RESET)
+    return "".join(out)
 
 
 def _terminal_width(default: int = 120) -> int:
@@ -131,15 +163,10 @@ def _run_upstream(cmd: str, stdin_data: str, timeout: float = 2.0) -> str:
 
 
 def _combine(upstream_out: str, buddy: str | None) -> str:
-    """Merge upstream's output (left) with buddy (right), line by line.
-
-    All buddy lines are anchored to the same column so the art stays aligned
-    even when upstream rows have wildly different widths. The anchor column is
-    `max(longest upstream line, width - buddy_width - GAP)` — picks "fit
-    inside terminal" when there's room, and "don't overlap upstream" when
-    upstream is too wide (terminal will wrap that line, which is the lesser
-    evil vs. mangling ANSI by truncating mid-sequence).
-    """
+    """Merge upstream (left) with buddy (right). Buddy is always anchored at
+    the right edge of the usable area (`width - bud_width - GAP`); upstream
+    rows that are too wide get ANSI-aware truncated with `…` so the buddy
+    column stays clean."""
     up_lines = upstream_out.rstrip("\n").split("\n") if upstream_out else [""]
     bud_lines = buddy.split("\n") if buddy else []
     if not bud_lines:
@@ -147,14 +174,15 @@ def _combine(upstream_out: str, buddy: str | None) -> str:
 
     bud_width = max((_visible_width(l) for l in bud_lines), default=0)
     width = _terminal_width() - RIGHT_MARGIN
-    longest_up = max((_visible_width(l) for l in up_lines), default=0)
-    target_left = max(longest_up, width - bud_width - GAP)
+    target_left = max(0, width - bud_width - GAP)
 
     n = max(len(up_lines), len(bud_lines))
     out: list[str] = []
     for i in range(n):
         up = up_lines[i] if i < len(up_lines) else ""
         bud = bud_lines[i] if i < len(bud_lines) else ""
+        if _visible_width(up) > target_left:
+            up = _truncate_visible(up, target_left)
         pad = max(0, target_left - _visible_width(up))
         # RESET before spacer wipes any leftover bg from upstream.
         out.append(f"{up}{RESET}{' ' * pad}{' ' * GAP}{bud}")
