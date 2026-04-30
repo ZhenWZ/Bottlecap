@@ -187,15 +187,7 @@ def render_buddy(
     when: str,
 ) -> str:
     img = Image.open(sticker_path).convert("RGBA")
-    # Crop transparent borders before downscaling so the buddy art doesn't
-    # waste a leading char row on empty pixels. Without this, the latte
-    # sprite (32×32 with transparent top) renders an empty first art row,
-    # which makes the drink-name meta line sit *above* the cup instead of
-    # next to it.
-    bbox = img.getbbox()
-    if bbox is not None:
-        img = img.crop(bbox)
-    # BOX averages each source block; NEAREST picked only the top-left
+    # BOX averages each 4×4 source block; NEAREST picked only the top-left
     # pixel and dropped features that didn't land on the sample grid (notably
     # the saucer in the bottom row). Threshold alpha back to {0, 255} so the
     # result keeps a crisp pixel-art look — only the *color* is averaged.
@@ -223,6 +215,16 @@ def render_buddy(
                 px[x, top_y] = bot
     art_lines = _render_pixel_grid(img)
     art_width = img.size[0]
+    # Drop leading fully-transparent char rows so the visible cup starts on
+    # the same row as the drink name. Sprites like the latte have an empty
+    # top row (steam area) that otherwise pushes the cup down one line
+    # below the meta. We trim instead of resizing so the art shape is
+    # preserved exactly — just shifted up.
+    import re as _re
+    def _is_blank_row(s: str) -> bool:
+        return not _re.sub(r"\x1b\[[0-9;]*m", "", s).strip()
+    while art_lines and _is_blank_row(art_lines[0]):
+        art_lines = art_lines[1:]
 
     glyph = _CATEGORY_GLYPH.get(category, "🍶")
     rarity_label = rarity.value.upper()
