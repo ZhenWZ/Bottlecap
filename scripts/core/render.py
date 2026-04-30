@@ -185,7 +185,6 @@ def render_buddy(
     drink_name: str,
     category: str,
     when: str,
-    project_label: Optional[str],
 ) -> str:
     img = Image.open(sticker_path).convert("RGBA")
     # BOX averages each 4×4 source block; NEAREST picked only the top-left
@@ -221,7 +220,6 @@ def render_buddy(
     rarity_label = rarity.value.upper()
     meta_lines = [
         f"{glyph} {drink_name} · {rarity_label}",
-        project_label or "",
         f"logged {when}",
     ]
     # Right-pad each meta line to a common width so every output row ends at

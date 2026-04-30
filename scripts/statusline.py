@@ -29,8 +29,10 @@ EMPTY_STATUS_HINT = "🍾  bottlecap ready — try /bottlecap:sip <drink>"
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 RESET = "\x1b[0m"
 GAP = 2                  # min spaces between upstream column and buddy column.
-RIGHT_MARGIN = 20        # leave room for Claude Code's own UI overlays (token
-                         # counter, auto-mode hint) that sit on the right edge.
+RIGHT_MARGIN = 0         # hug the terminal right edge. Claude Code's overlays
+                         # (token counter, auto-mode hint) get out of the way
+                         # via STATUS_RESERVE_ROWS below — they paint on the
+                         # blank trailing rows, not on the buddy rows.
 STATUS_RESERVE_ROWS = 2  # blank trailing rows so Claude Code paints its
                          # status (tokens / auto-mode hint) on dedicated rows
                          # instead of overlapping the buddy.
@@ -123,10 +125,6 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
     if not sticker.exists():
         return EMPTY_STATUS_HINT, upstream
 
-    project = row["project_name"] or ""
-    if row["git_branch"] and row["git_branch"] != "HEAD":
-        project = f"{project}@{row['git_branch']}"
-
     when = row["logged_at"]
     if "T" in when and len(when) >= 16:
         when = when[11:16]
@@ -142,7 +140,6 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
         drink_name=row["canonical_name"],
         category=row["category"],
         when=when,
-        project_label=project,
     )
     return buddy, upstream
 
