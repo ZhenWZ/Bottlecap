@@ -198,6 +198,22 @@ def render_buddy(
         for x in range(img.size[0]):
             r, g, b, a = px[x, y]
             px[x, y] = (0, 0, 0, 0) if a < 64 else (r, g, b, 255)
+    # Promote half-block cells to full blocks. Each char row pairs two pixel
+    # rows; when only one is opaque the cell renders as ▀ or ▄, which Warp
+    # and some other terminals draw with a sub-pixel horizontal offset
+    # relative to the full block █ — that's the "buddy last row shifted left"
+    # effect the user reported. Copying the opaque half into the empty half
+    # makes every cell a full block, killing the disparity.
+    for cy in range(BUDDY_FIXED_ROWS):
+        top_y, bot_y = cy * 2, cy * 2 + 1
+        if bot_y >= img.size[1]:
+            break
+        for x in range(img.size[0]):
+            top, bot = px[x, top_y], px[x, bot_y]
+            if top[3] == 255 and bot[3] == 0:
+                px[x, bot_y] = top
+            elif bot[3] == 255 and top[3] == 0:
+                px[x, top_y] = bot
     art_lines = _render_pixel_grid(img)
     art_width = img.size[0]
 
