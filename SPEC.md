@@ -53,6 +53,7 @@
 - `/sip-buddy on|off|toggle|status` 控制是否启用（状态存 `meta.buddy_enabled`）。
 - `/sip-buddy-setup` 把 statusline 接到 `~/.claude/settings.json` —— Claude Code plugin 不能直接 ship statusline，需要写用户全局配置（参考 `claude-hud:setup` 范式）。检测到已有 statusLine 时**拒绝覆盖**。
 - 渲染走 `scripts/statusline.py`，read-only 一条 `drink_logs JOIN drinks_catalog` 查询，目标 < 100ms。失败一律 fail-silent，不能阻塞 host TUI。
+- buddy 开启时 `/sip <饮料>` 不再把大像素卡 dump 到对话流里——statusline 已经在显示了，再打印一份是噪音。改为输出单行确认 `☕ {drink} · {RARITY} · {HH:MM} · {project} · #{id}`。关闭 buddy 时回到 Phase 0 的大卡行为。
 
 ### 3.3 触及心灵的月度回顾
 

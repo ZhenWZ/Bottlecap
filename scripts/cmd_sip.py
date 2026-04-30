@@ -99,10 +99,20 @@ def main(argv: list[str]) -> int:
             rarity=rarity,
             note=note,
         )
+        buddy_on = db.get_meta(conn, "buddy_enabled", "0") == "1"
 
     project_label = ctx.project_name
     if ctx.git_branch and ctx.git_branch != "HEAD":
         project_label = f"{project_label}@{ctx.git_branch}"
+
+    if buddy_on:
+        # Buddy will repaint the statusline on the next keystroke — no need to
+        # also dump the big card into the conversation log.
+        print(
+            f"☕ {drink.canonical_name} · {rarity.value.upper()} · "
+            f"{ctx.now.strftime('%H:%M')} · {project_label} · #{log_id}"
+        )
+        return 0
 
     card = render.render_card(
         sticker_path,

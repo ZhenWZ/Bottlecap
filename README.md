@@ -69,8 +69,8 @@ Buddy 把"最近一杯"常驻到底部 statusline，每次按键刷新：
 ```text
 /sip-buddy-setup       # 一次性把 statusLine 写入 ~/.claude/settings.json
 /sip-buddy on          # 打开 buddy
-/bottlecap:sip latte   # 喝一杯，buddy 自动更新
-/sip-buddy off         # 暂停（不卸 statusLine）
+/bottlecap:sip latte   # 喝一杯，buddy 自动更新（开启时不再在对话里打印大卡，只输出一行确认）
+/sip-buddy off         # 暂停（不卸 statusLine，也恢复对话里的大卡输出）
 /sip-buddy-setup --remove   # 彻底卸（如曾 wrap 别的 statusLine，会恢复回去）
 ```
 
