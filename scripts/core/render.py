@@ -12,7 +12,6 @@ from .rarity import Rarity
 RESET = "\x1b[0m"
 HALF_UPPER = "▀"  # fg = top pixel, bg = bottom pixel.
 HALF_LOWER = "▄"  # fg = bottom pixel, bg = top pixel.
-FULL_BLOCK = "█"  # whole cell = fg pixel; only used when top == bot.
 
 # Per-rarity border glyphs and accent colors. COMMON has no border.
 _BORDERS = {
@@ -87,14 +86,7 @@ def _render_pixel_grid(img: Image.Image) -> list[str]:
             if not t_op and not b_op:
                 parts.append(RESET + " ")
             elif t_op and b_op:
-                if _rgb(top) == _rgb(bot):
-                    # Uniform-color cell: emit a true full block. Warp and
-                    # some other terminals draw `▀ + bg=fg` with a sub-pixel
-                    # offset versus `█`, even though logically they should be
-                    # identical — using `█` directly avoids that.
-                    parts.append(_fg(*_rgb(top)) + FULL_BLOCK)
-                else:
-                    parts.append(_fg(*_rgb(top)) + _bg(*_rgb(bot)) + HALF_UPPER)
+                parts.append(_fg(*_rgb(top)) + _bg(*_rgb(bot)) + HALF_UPPER)
             elif t_op and not b_op:
                 # Solid top half, transparent bottom: fg=top, no bg.
                 parts.append(RESET + _fg(*_rgb(top)) + HALF_UPPER)
@@ -206,32 +198,22 @@ def render_buddy(
         for x in range(img.size[0]):
             r, g, b, a = px[x, y]
             px[x, y] = (0, 0, 0, 0) if a < 64 else (r, g, b, 255)
-    # Promote every opaque cell to a uniform-color full block. Two reasons:
-    # 1. Half-block cells (▀ / ▄ where one half is transparent) draw with a
-    #    sub-pixel offset in Warp relative to neighboring full-block cells.
-    # 2. Even both-opaque cells render as `▀ + fg + bg` (two-tone), and Warp
-    #    treats the half-block boundary differently than `█` (single tone).
-    # Force every cell's top and bot pixel to share one (averaged) color so
-    # _render_pixel_grid takes the FULL_BLOCK branch — no half-block chars in
-    # the buddy output at all.
+    # Promote half-block cells to full blocks. Each char row pairs two pixel
+    # rows; when only one is opaque the cell renders as ▀ or ▄, which Warp
+    # and some other terminals draw with a sub-pixel horizontal offset
+    # relative to the full block █ — that's the "buddy last row shifted left"
+    # effect the user reported. Copying the opaque half into the empty half
+    # makes every cell a full block, killing the disparity.
     for cy in range(BUDDY_FIXED_ROWS):
         top_y, bot_y = cy * 2, cy * 2 + 1
         if bot_y >= img.size[1]:
             break
         for x in range(img.size[0]):
             top, bot = px[x, top_y], px[x, bot_y]
-            t_op, b_op = top[3] == 255, bot[3] == 255
-            if not t_op and not b_op:
-                continue
-            if t_op and not b_op:
+            if top[3] == 255 and bot[3] == 0:
                 px[x, bot_y] = top
-            elif b_op and not t_op:
+            elif bot[3] == 255 and top[3] == 0:
                 px[x, top_y] = bot
-            else:
-                avg = tuple((t + b) // 2 for t, b in zip(top[:3], bot[:3]))
-                solid = (*avg, 255)
-                px[x, top_y] = solid
-                px[x, bot_y] = solid
     art_lines = _render_pixel_grid(img)
     art_width = img.size[0]
 
