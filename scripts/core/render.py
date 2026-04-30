@@ -188,14 +188,16 @@ def render_buddy(
     project_label: Optional[str],
 ) -> str:
     img = Image.open(sticker_path).convert("RGBA")
-    # If we got handed a sticker bigger than the buddy box, crop transparent
-    # borders first (NEAREST otherwise drops sparse features like steam wisps
-    # and leaves the first row empty) and downscale.
-    if max(img.size) > BUDDY_PIXEL_SIZE:
-        bbox = img.getbbox()
-        if bbox:
-            img = img.crop(bbox)
-        img.thumbnail((BUDDY_PIXEL_SIZE, BUDDY_PIXEL_SIZE), Image.NEAREST)
+    # BOX averages each 4×4 source block; NEAREST picked only the top-left
+    # pixel and dropped features that didn't land on the sample grid (notably
+    # the saucer in the bottom row). Threshold alpha back to {0, 255} so the
+    # result keeps a crisp pixel-art look — only the *color* is averaged.
+    img.thumbnail((BUDDY_PIXEL_SIZE, BUDDY_PIXEL_SIZE), Image.BOX)
+    px = img.load()
+    for y in range(img.size[1]):
+        for x in range(img.size[0]):
+            r, g, b, a = px[x, y]
+            px[x, y] = (0, 0, 0, 0) if a < 64 else (r, g, b, 255)
     art_lines = _render_pixel_grid(img)
     art_width = img.size[0]
 
