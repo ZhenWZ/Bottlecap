@@ -1,0 +1,214 @@
+"""Tiny i18n string table — no gettext / no extra deps (SPEC §12).
+
+Detection order (first hit wins):
+  1. ``BOTTLECAP_LANG=en|zh`` env override (testing / explicit user pref).
+  2. ``LC_ALL`` / ``LANG`` / ``LANGUAGE`` env (matches what users intuit when
+     they run ``LANG=zh_CN.UTF-8 …`` — env wins over the process-wide
+     ``setlocale`` snapshot, which CPython inherits at startup and doesn't
+     re-read on env mutation).
+  3. ``locale.getlocale()[0]`` as a last resort.
+  4. Fallback: English.
+
+Anything starting with ``zh`` (zh, zh_CN, zh_TW, zh-Hans, ...) → Chinese; everything
+else → English.
+
+Rarity labels (``COMMON`` / ``SILVER`` / ``GOLD`` / ``LIMITED`` / ``LEGENDARY``)
+are intentionally **not** localized — they're treated as the card's "stamp" and
+stay uppercase English in both modes, the same way TCG rarities do.
+"""
+from __future__ import annotations
+
+import functools
+import locale
+import os
+from typing import Literal
+
+Lang = Literal["en", "zh"]
+
+
+@functools.lru_cache(maxsize=1)
+def current_lang() -> Lang:
+    override = os.environ.get("BOTTLECAP_LANG", "").strip().lower()
+    if override in ("en", "zh"):
+        return override  # type: ignore[return-value]
+
+    candidate = (
+        os.environ.get("LC_ALL")
+        or os.environ.get("LANG")
+        or os.environ.get("LANGUAGE")
+        or ""
+    )
+    if not candidate:
+        try:
+            candidate = locale.getlocale()[0] or ""
+        except Exception:
+            candidate = ""
+
+    return "zh" if candidate.lower().startswith("zh") else "en"
+
+
+def reset_cache() -> None:
+    """Test hook — clears the lru_cache so monkeypatched env vars take effect."""
+    current_lang.cache_clear()
+
+
+# ---- Message table ----------------------------------------------------------
+# Keep keys grouped by the script that emits them. When adding a new string,
+# define it here first; do not inline literals at the call site.
+MESSAGES: dict[str, dict[Lang, str]] = {
+    # cmd_sip.py
+    "sip.usage": {
+        "en": "Usage: /sip <drink> [note...]",
+        "zh": "用法: /sip <饮料名> [备注…]",
+    },
+    "sip.unknown": {
+        "en": "Didn't recognize \"{name}\". Phase 0 only accepts exact matches; available drinks: {available}.",
+        "zh": "没认出「{name}」。Phase 0 仅支持精确匹配，可用饮料：{available}。",
+    },
+    "sip.no_sticker": {
+        "en": "Sticker asset missing — run scripts/_gen_phase0_sticker.py first.",
+        "zh": "缺少贴纸资源，先跑 scripts/_gen_phase0_sticker.py 生成。",
+    },
+    "sip.logged_footer": {
+        "en": "  └─ logged #{id}",
+        "zh": "  └─ 已记录 #{id}",
+    },
+
+    # cmd_buddy.py
+    "buddy.usage": {
+        "en": "Usage: /sip-buddy on|off|toggle|status",
+        "zh": "用法: /sip-buddy on|off|toggle|status",
+    },
+    "buddy.status_line": {
+        "en": "buddy: {state}",
+        "zh": "buddy: {state}",
+    },
+    "buddy.no_change": {
+        "en": "buddy is already {state} (no change)",
+        "zh": "buddy 已经是 {state}（无变化）",
+    },
+    "buddy.changed": {
+        "en": "buddy → {state}{suffix}",
+        "zh": "buddy → {state}{suffix}",
+    },
+    "buddy.refresh_hint": {
+        "en": " — press any key to refresh the statusline",
+        "zh": " — 按任意键 statusline 会刷新",
+    },
+    "buddy.latest": {
+        "en": "  latest sip: {name} · {rarity} · {when} · {project}",
+        "zh": "  最近一杯: {name} · {rarity} · {when} · {project}",
+    },
+    "buddy.no_logs": {
+        "en": "  no logs yet — try /bottlecap:sip {example}",
+        "zh": "  还没有打卡记录 — 试试 /bottlecap:sip {example}",
+    },
+    "buddy.statusline_hint": {
+        "en": "  hint: statusline isn't wired up yet — run /sip-buddy-setup once.",
+        "zh": "  提示: 还没接 statusline，运行 /sip-buddy-setup 一次性配置。",
+    },
+    "buddy.empty_hint": {
+        "en": "🍾  bottlecap ready — try /bottlecap:sip <drink>",
+        "zh": "🍾  bottlecap 已就绪 — 试试 /bottlecap:sip <饮料>",
+    },
+    "buddy.logged_at": {
+        "en": "logged {time}",
+        "zh": "记录 {time}",
+    },
+
+    # cmd_buddy_setup.py
+    "setup.invalid_json": {
+        "en": "⚠️  {path} is not valid JSON: {err}",
+        "zh": "⚠️  {path} 不是合法 JSON: {err}",
+    },
+    "setup.updated": {
+        "en": "✓ buddy statusline updated (points at {path})",
+        "zh": "✓ buddy statusline 已更新（指向 {path}）",
+    },
+    "setup.backup": {
+        "en": "  backup: {path}",
+        "zh": "  备份: {path}",
+    },
+    "setup.overwritten": {
+        "en": "✓ overwrote existing statusLine, wrote buddy to {path}",
+        "zh": "✓ 已覆盖原 statusLine，写入 buddy 到 {path}",
+    },
+    "setup.installed": {
+        "en": "✓ buddy statusline written to {path}",
+        "zh": "✓ buddy statusline 已写入 {path}",
+    },
+    "setup.next_step": {
+        "en": "  next: run /sip-buddy on, then /reload-plugins or restart Claude Code",
+        "zh": "  下一步: 运行 /sip-buddy on 打开 buddy，然后 /reload-plugins 或重启 Claude Code",
+    },
+    "setup.already_wrap": {
+        "en": "✓ already in wrap mode (upstream: {upstream})",
+        "zh": "✓ 已经在 wrap 模式（upstream: {upstream}）",
+    },
+    "setup.already_ours": {
+        "en": "✓ already bottlecap's statusline; nothing upstream to wrap",
+        "zh": "✓ 已经是 bottlecap 的 statusline，没有上游需要 wrap",
+    },
+    "setup.no_existing_to_wrap": {
+        "en": "No existing statusLine found — nothing to wrap. Run /sip-buddy-setup directly.",
+        "zh": "没找到现有 statusLine，没什么可 wrap 的。直接跑 /sip-buddy-setup 即可。",
+    },
+    "setup.wrapped": {
+        "en": "✓ wrapped existing statusline",
+        "zh": "✓ 已 wrap 现有 statusline",
+    },
+    "setup.wrapped_upstream": {
+        "en": "  upstream: {cmd}",
+        "zh": "  upstream: {cmd}",
+    },
+    "setup.wrapped_bc": {
+        "en": "  bottlecap statusline: {path}",
+        "zh": "  bottlecap statusline: {path}",
+    },
+    "setup.wrapped_next": {
+        "en": "  next: /sip-buddy on, then /reload-plugins or restart Claude Code",
+        "zh": "  下一步: /sip-buddy on，然后 /reload-plugins 或重启 Claude Code",
+    },
+    "setup.no_settings": {
+        "en": "  {path} doesn't exist — nothing to remove",
+        "zh": "  {path} 不存在 — 没有要移除的内容",
+    },
+    "setup.foreign_no_action": {
+        "en": "⚠️  current statusLine isn't bottlecap's; leaving it alone",
+        "zh": "⚠️  当前 statusLine 不是 bottlecap 的，不动",
+    },
+    "setup.foreign_current": {
+        "en": "    current: {json}",
+        "zh": "    现状: {json}",
+    },
+    "setup.restored": {
+        "en": "✓ restored original statusLine (backup: {bak})",
+        "zh": "✓ 已恢复原 statusLine（备份: {bak}）",
+    },
+    "setup.removed": {
+        "en": "✓ removed buddy statusline (backup: {bak})",
+        "zh": "✓ 已移除 buddy statusline（备份: {bak}）",
+    },
+    "setup.usage": {
+        "en": "Usage: /sip-buddy-setup [--wrap | --force | --remove]",
+        "zh": "用法: /sip-buddy-setup [--wrap | --force | --remove]",
+    },
+}
+
+
+def t(key: str, /, **fmt: object) -> str:
+    """Look up *key* for the current language and apply ``str.format`` substitutions.
+
+    Missing keys return the key itself — loud-but-safe so dev catches typos
+    instead of silently falling back to English.
+    """
+    entry = MESSAGES.get(key)
+    if entry is None:
+        return key
+    template = entry.get(current_lang()) or entry.get("en") or key
+    if not fmt:
+        return template
+    try:
+        return template.format(**fmt)
+    except (KeyError, IndexError):
+        return template

@@ -1,6 +1,7 @@
 [
   {
     "canonical_name": "拿铁",
+    "display_en": "Latte",
     "aliases": ["latte", "caffe latte", "鲜奶咖啡", "拿铁咖啡"],
     "category": "coffee",
     "pinyin": "natie",
@@ -9,6 +10,7 @@
   },
   {
     "canonical_name": "美式",
+    "display_en": "Americano",
     "aliases": ["americano", "美式咖啡", "黑咖啡"],
     "category": "coffee",
     "pinyin": "meishi",
@@ -17,6 +19,7 @@
   },
   {
     "canonical_name": "可乐",
+    "display_en": "Coke",
     "aliases": ["coke", "cola", "可口可乐", "百事可乐"],
     "category": "soda",
     "pinyin": "kele",
@@ -25,6 +28,7 @@
   },
   {
     "canonical_name": "IPA",
+    "display_en": "IPA",
     "aliases": ["ipa", "印度淡色艾尔", "india pale ale"],
     "category": "beer",
     "pinyin": "IPA",
@@ -33,6 +37,7 @@
   },
   {
     "canonical_name": "Negroni",
+    "display_en": "Negroni",
     "aliases": ["negroni", "尼格罗尼", "内格罗尼"],
     "category": "cocktail",
     "pinyin": "Negroni",

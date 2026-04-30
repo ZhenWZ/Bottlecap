@@ -25,7 +25,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-EMPTY_STATUS_HINT = "🍾  bottlecap ready — try /bottlecap:sip <drink>"
+from core.i18n import t  # noqa: E402
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 RESET = "\x1b[0m"
 GAP = 2                  # min spaces between upstream column and buddy column.
@@ -98,8 +98,9 @@ def _terminal_width(default: int = 120) -> int:
 
 def _render_buddy() -> tuple[Optional[str], str | None]:
     """Returns (buddy_text, upstream_cmd). buddy_text is None when buddy is off."""
-    from core import db, render
+    from core import catalog, db, render
     from core.config import STICKERS_DIR
+    from core.i18n import current_lang
     from core.rarity import Rarity
 
     with db.connect() as conn:
@@ -119,11 +120,11 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
         ).fetchone()
 
     if row is None:
-        return EMPTY_STATUS_HINT, upstream
+        return t("buddy.empty_hint"), upstream
 
     sticker = STICKERS_DIR / "common" / "latte.png"
     if not sticker.exists():
-        return EMPTY_STATUS_HINT, upstream
+        return t("buddy.empty_hint"), upstream
 
     when = row["logged_at"]
     if "T" in when and len(when) >= 16:
@@ -134,10 +135,20 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
     except ValueError:
         rarity = Rarity.COMMON
 
+    drink_label = catalog.display_name(
+        catalog.Drink(
+            id=0,
+            canonical_name=row["canonical_name"],
+            category=row["category"],
+            aliases=[],
+            display_en=catalog._seed_display_en().get(row["canonical_name"]),
+        ),
+        current_lang(),
+    )
     buddy = render.render_buddy(
         sticker,
         rarity,
-        drink_name=row["canonical_name"],
+        drink_name=drink_label,
         category=row["category"],
         when=when,
     )

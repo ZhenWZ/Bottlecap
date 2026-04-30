@@ -1,6 +1,6 @@
 ---
-description: 给当前正在喝的饮料打卡，绑定 cwd / git branch / 时间，渲染像素瓶盖卡。
-argument-hint: <饮料名> [备注…]
+description: Log a drink — bind it to cwd / git branch / time and render a pixel bottlecap card.
+argument-hint: <drink-name> [note...]
 ---
 
 Run the script below. Pass `$ARGUMENTS` through verbatim.

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from core import catalog, context, db, render  # noqa: E402
 from core.config import STICKERS_DIR  # noqa: E402
+from core.i18n import current_lang, t  # noqa: E402
 from core.rarity import Rarity, compute_rarity  # noqa: E402
 
 
@@ -62,7 +63,7 @@ def _insert_log(
 
 def main(argv: list[str]) -> int:
     if not argv:
-        print("用法: /sip <饮料名> [备注…]", file=sys.stderr)
+        print(t("sip.usage"), file=sys.stderr)
         return 2
 
     raw_input_str = " ".join(argv).strip()
@@ -75,9 +76,14 @@ def main(argv: list[str]) -> int:
         result = catalog.resolve(conn, drink_name_input)
 
         if result.status != catalog.ResolveStatus.HIT or result.drink is None:
-            available = "、".join(catalog.list_canonical_names(conn))
+            lang = current_lang()
+            sep = "、" if lang == "zh" else ", "
+            available = sep.join(
+                catalog.display_name(d, lang)
+                for d in catalog.list_drinks(conn)
+            )
             print(
-                f"没认出「{drink_name_input}」。Phase 0 仅支持精确匹配，可用饮料：{available}。",
+                t("sip.unknown", name=drink_name_input, available=available),
                 file=sys.stderr,
             )
             return 1
@@ -87,7 +93,7 @@ def main(argv: list[str]) -> int:
         rarity = compute_rarity(drink, ctx)
         sticker_path = _select_sticker(drink.canonical_name, rarity)
         if sticker_path is None:
-            print("缺少贴纸资源，先跑 scripts/_gen_phase0_sticker.py 生成。", file=sys.stderr)
+            print(t("sip.no_sticker"), file=sys.stderr)
             return 3
 
         log_id = _insert_log(
@@ -105,11 +111,14 @@ def main(argv: list[str]) -> int:
     if ctx.git_branch and ctx.git_branch != "HEAD":
         project_label = f"{project_label}@{ctx.git_branch}"
 
+    lang = current_lang()
+    drink_label = catalog.display_name(drink, lang)
+
     if buddy_on:
         # Buddy will repaint the statusline on the next keystroke — no need to
         # also dump the big card into the conversation log.
         print(
-            f"☕ {drink.canonical_name} · {rarity.value.upper()} · "
+            f"☕ {drink_label} · {rarity.value.upper()} · "
             f"{ctx.now.strftime('%H:%M')} · {project_label} · #{log_id}"
         )
         return 0
@@ -117,13 +126,13 @@ def main(argv: list[str]) -> int:
     card = render.render_card(
         sticker_path,
         rarity,
-        drink_name=drink.canonical_name,
+        drink_name=drink_label,
         category=drink.category,
         when=ctx.now.strftime("%H:%M"),
         project_label=project_label,
     )
     print(card)
-    print(f"  └─ logged #{log_id}")
+    print(t("sip.logged_footer", id=log_id))
     return 0
 
 
