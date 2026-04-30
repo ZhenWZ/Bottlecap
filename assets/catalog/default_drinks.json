@@ -1,0 +1,42 @@
+[
+  {
+    "canonical_name": "拿铁",
+    "aliases": ["latte", "caffe latte", "鲜奶咖啡", "拿铁咖啡"],
+    "category": "coffee",
+    "pinyin": "natie",
+    "romanization": "latte",
+    "tags": ["hot", "milk", "sweet"]
+  },
+  {
+    "canonical_name": "美式",
+    "aliases": ["americano", "美式咖啡", "黑咖啡"],
+    "category": "coffee",
+    "pinyin": "meishi",
+    "romanization": "americano",
+    "tags": ["hot", "bitter"]
+  },
+  {
+    "canonical_name": "可乐",
+    "aliases": ["coke", "cola", "可口可乐", "百事可乐"],
+    "category": "soda",
+    "pinyin": "kele",
+    "romanization": "coke",
+    "tags": ["cold", "fizzy", "sweet"]
+  },
+  {
+    "canonical_name": "IPA",
+    "aliases": ["ipa", "印度淡色艾尔", "india pale ale"],
+    "category": "beer",
+    "pinyin": "IPA",
+    "romanization": "ipa",
+    "tags": ["cold", "bitter", "alcohol"]
+  },
+  {
+    "canonical_name": "Negroni",
+    "aliases": ["negroni", "尼格罗尼", "内格罗尼"],
+    "category": "cocktail",
+    "pinyin": "Negroni",
+    "romanization": "negroni",
+    "tags": ["bitter", "alcohol", "classic"]
+  }
+]

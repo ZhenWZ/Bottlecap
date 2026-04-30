@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Optional
+
+from PIL import Image
+
+from .rarity import Rarity
+
+# ANSI helpers
+RESET = "\x1b[0m"
+HALF_UPPER = "▀"  # fg = top pixel, bg = bottom pixel.
+HALF_LOWER = "▄"  # fg = bottom pixel, bg = top pixel.
+
+# Per-rarity border glyphs and accent colors. COMMON has no border.
+_BORDERS = {
+    Rarity.SILVER: {
+        "tl": "┌", "tr": "┐", "bl": "└", "br": "┘",
+        "h": "─", "v": "│",
+        "color": (160, 160, 160),
+    },
+    Rarity.GOLD: {
+        "tl": "╔", "tr": "╗", "bl": "╚", "br": "╝",
+        "h": "═", "v": "║",
+        "color": (212, 175, 55),
+    },
+    Rarity.LEGENDARY: {
+        "tl": "╔", "tr": "╗", "bl": "╚", "br": "╝",
+        "h": "═", "v": "║",
+        "color": (255, 100, 200),
+    },
+    Rarity.LIMITED: {
+        "tl": "┏", "tr": "┓", "bl": "┗", "br": "┛",
+        "h": "━", "v": "┃",
+        "color": (100, 200, 255),
+    },
+}
+
+
+def detect_terminal_capability() -> str:
+    """Phase 0: always return "ansi" — we only ship the half-block fallback,
+    per spec §9.3. Detection logic stays here so Phase 1+ can swap in iTerm2 /
+    Kitty inline-image protocols without touching callers."""
+    if os.environ.get("BOTTLECAP_FORCE_RENDER"):
+        return os.environ["BOTTLECAP_FORCE_RENDER"]
+    return "ansi"
+
+
+def _fg(r: int, g: int, b: int) -> str:
+    return f"\x1b[38;2;{r};{g};{b}m"
+
+
+def _bg(r: int, g: int, b: int) -> str:
+    return f"\x1b[48;2;{r};{g};{b}m"
+
+
+def _is_opaque(px: tuple) -> bool:
+    return len(px) < 4 or px[3] > 0
+
+
+def _rgb(px: tuple) -> tuple[int, int, int]:
+    return px[0], px[1], px[2]
+
+
+def _render_pixel_grid(img: Image.Image) -> list[str]:
+    """Convert RGBA image to ANSI half-block lines.
+
+    Transparent pixels emit no color code so the terminal's own background
+    shows through — the card looks correct on both light and dark themes.
+    """
+    img = img.convert("RGBA")
+    w, h = img.size
+    if h % 2 == 1:
+        new = Image.new("RGBA", (w, h + 1), (0, 0, 0, 0))
+        new.paste(img, (0, 0))
+        img = new
+        h += 1
+    pixels = img.load()
+    lines: list[str] = []
+    for y in range(0, h, 2):
+        parts: list[str] = []
+        for x in range(w):
+            top, bot = pixels[x, y], pixels[x, y + 1]
+            t_op, b_op = _is_opaque(top), _is_opaque(bot)
+            if not t_op and not b_op:
+                parts.append(RESET + " ")
+            elif t_op and b_op:
+                parts.append(_fg(*_rgb(top)) + _bg(*_rgb(bot)) + HALF_UPPER)
+            elif t_op and not b_op:
+                # Solid top half, transparent bottom: fg=top, no bg.
+                parts.append(RESET + _fg(*_rgb(top)) + HALF_UPPER)
+            else:
+                # Solid bottom half, transparent top: use ▄ with fg=bottom, no bg.
+                parts.append(RESET + _fg(*_rgb(bot)) + HALF_LOWER)
+        parts.append(RESET)
+        lines.append("".join(parts))
+    return lines
+
+
+def _wrap_with_border(lines: list[str], rarity: Rarity, inner_width: int) -> list[str]:
+    style = _BORDERS.get(rarity)
+    if style is None:
+        return lines
+    color = _fg(*style["color"])
+    h_bar = style["h"] * inner_width
+    top = f"{color}{style['tl']}{h_bar}{style['tr']}{RESET}"
+    bot = f"{color}{style['bl']}{h_bar}{style['br']}{RESET}"
+    bordered = [top]
+    for ln in lines:
+        bordered.append(f"{color}{style['v']}{RESET}{ln}{color}{style['v']}{RESET}")
+    bordered.append(bot)
+    return bordered
+
+
+_CATEGORY_GLYPH = {
+    "coffee": "☕",
+    "tea": "🍵",
+    "milktea": "🧋",
+    "soda": "🥤",
+    "beer": "🍺",
+    "spirit": "🥃",
+    "cocktail": "🍸",
+    "other": "🍶",
+}
+
+
+def render_card(
+    sticker_path: Path,
+    rarity: Rarity,
+    *,
+    drink_name: str,
+    category: str,
+    when: str,
+    project_label: Optional[str],
+) -> str:
+    """Compose the full card: bordered pixel art + metadata line."""
+    img = Image.open(sticker_path)
+    grid = _render_pixel_grid(img)
+    bordered = _wrap_with_border(grid, rarity, inner_width=img.size[0])
+
+    glyph = _CATEGORY_GLYPH.get(category, "🍶")
+    rarity_label = rarity.value.upper()
+    project_chunk = f" · {project_label}" if project_label else ""
+    footer = f"{glyph} {drink_name} · {rarity_label} · {when}{project_chunk}"
+
+    return "\n".join([*bordered, footer])

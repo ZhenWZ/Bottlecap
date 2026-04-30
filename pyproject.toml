@@ -1,0 +1,18 @@
+[project]
+name = "bottlecap"
+version = "0.0.1"
+description = "程序员的像素瓶盖收藏簿。Pixel cap, every sip."
+requires-python = ">=3.10"
+dependencies = [
+  "rapidfuzz>=3.0",
+  "pypinyin>=0.50",
+  "Pillow>=10.0",
+  "pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = []
