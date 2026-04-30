@@ -28,9 +28,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 EMPTY_STATUS_HINT = "🍾  bottlecap ready — try /bottlecap:sip <drink>"
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 RESET = "\x1b[0m"
-GAP = 2           # min spaces between upstream column and buddy column.
-RIGHT_MARGIN = 20 # leave room for Claude Code's own UI overlays (token counter,
-                  # auto-mode hint) that sit on the right edge of the statusline.
+GAP = 2          # min spaces between upstream column and buddy column.
+RIGHT_MARGIN = 4 # small slack from the right edge so the buddy doesn't bleed
+                 # past wide-char counting errors / occasional Claude Code overlays.
 
 
 def _visible_width(line: str) -> int:

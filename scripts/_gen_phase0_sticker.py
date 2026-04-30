@@ -14,6 +14,7 @@ from pathlib import Path
 from PIL import Image
 
 OUT = Path(__file__).resolve().parents[1] / "assets" / "stickers" / "common" / "latte.png"
+BUDDY_OUT = Path(__file__).resolve().parents[1] / "assets" / "stickers" / "common" / "latte_buddy.png"
 
 W = H = 32
 
@@ -102,5 +103,61 @@ def gen() -> None:
     print(f"wrote {OUT} ({W}x{H})")
 
 
+def gen_buddy() -> None:
+    """8×8 buddy: a tiny but recognizable cup with steam.
+
+    Hand-tuned because PIL.thumbnail of the 32×32 source compresses the
+    sparse steam pixels into nothing. Half-block rendering pairs rows 0+1,
+    2+3, 4+5, 6+7 — so we lay out 4 visual rows worth of detail:
+
+      row 0  steam wisp  (pixel rows 0–1)
+      row 1  rim + body  (pixel rows 2–3)
+      row 2  body + handle (pixel rows 4–5)
+      row 3  base + saucer (pixel rows 6–7)
+    """
+    bw = bh = 8
+    img = Image.new("RGBA", (bw, bh), BG)
+    px = img.load()
+
+    # Steam wisps at the very top.
+    px[2, 0] = STEAM
+    px[5, 0] = STEAM
+    px[3, 1] = STEAM
+    px[4, 1] = STEAM
+
+    # Cup rim (row 2): full width minus saucer overhang.
+    for x in range(1, 7):
+        px[x, 2] = CUP_RIM
+
+    # Coffee surface inside cup (row 3).
+    for x in range(2, 6):
+        px[x, 3] = COFFEE
+    px[3, 3] = CREMA
+    px[4, 3] = CREMA
+
+    # Cup body (rows 4–5) + handle on right.
+    for y in (4, 5):
+        for x in range(1, 7):
+            px[x, y] = CUP
+        px[1, y] = CUP_RIM
+        px[6, y] = CUP_RIM
+    # Handle (one pixel sticking out on the right).
+    px[7, 4] = HANDLE
+    px[7, 5] = HANDLE
+
+    # Cup base (row 6).
+    for x in range(2, 6):
+        px[x, 6] = CUP_SHAD
+
+    # Saucer (row 7).
+    for x in range(0, 8):
+        px[x, 7] = SAUCER
+
+    BUDDY_OUT.parent.mkdir(parents=True, exist_ok=True)
+    img.save(BUDDY_OUT)
+    print(f"wrote {BUDDY_OUT} ({bw}x{bh})")
+
+
 if __name__ == "__main__":
     gen()
+    gen_buddy()
