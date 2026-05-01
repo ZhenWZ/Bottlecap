@@ -86,12 +86,77 @@ def _truncate_visible(line: str, max_width: int) -> str:
     return "".join(out)
 
 
+def _truncate_visible_left(line: str, max_width: int) -> str:
+    """Like `_truncate_visible` but drops columns from the *left*, keeping the
+    rightmost `max_width` visible columns. Used when the buddy needs to shrink
+    to fit a narrow terminal — the meta text on the right is more important
+    than the pixel art on the left, so we trim the art side first.
+
+    If anything was dropped, prepend `…` (1 col). All preceding ANSI sequences
+    are dropped along with their characters, and the kept tail is preceded by
+    a RESET so we start with a clean SGR state."""
+    if max_width <= 0:
+        return RESET
+    if _visible_width(line) <= max_width:
+        return line
+    # Walk left-to-right, recording (start_pos, visible_col) for each text
+    # char. Then pick the smallest start_pos whose remaining visible width
+    # fits in (max_width - 1) so we have room for the leading `…`.
+    chars: list[tuple[int, int, int]] = []  # (pos, end_pos, char_width)
+    pos = 0
+    while pos < len(line):
+        m = ANSI_RE.match(line, pos)
+        if m:
+            pos = m.end()
+            continue
+        ch = line[pos]
+        chars.append((pos, pos + 1, _char_width(ch)))
+        pos += 1
+    total = sum(cw for _, _, cw in chars)
+    keep = max_width - 1  # leave 1 col for the leading `…`
+    cumulative = 0
+    keep_from = len(line)
+    for start, _, cw in chars:
+        if total - cumulative <= keep:
+            keep_from = start
+            break
+        cumulative += cw
+    return "…" + RESET + line[keep_from:]
+
+
 def _terminal_width(default: int = 120) -> int:
+    # Claude Code invokes the statusline with stdout piped, so
+    # shutil.get_terminal_size() can't read stdout's TTY size and silently
+    # returns the fallback (default=120). On narrower terminals (a typical
+    # WSL pane is 80 cols) that overestimate makes us compose lines wider
+    # than the terminal can show, and the buddy column wraps off-screen.
+    # Try every fd, then /dev/tty (the controlling terminal — works even
+    # when all three stdio fds are piped, which we've seen on WSL).
+    for fd in (2, 1, 0):
+        try:
+            cols = os.get_terminal_size(fd).columns
+            if cols > 0:
+                return cols
+        except OSError:
+            pass
+    try:
+        tty_fd = os.open("/dev/tty", os.O_RDONLY | os.O_NOCTTY)
+        try:
+            cols = os.get_terminal_size(tty_fd).columns
+            if cols > 0:
+                return cols
+        finally:
+            os.close(tty_fd)
+    except OSError:
+        pass
     cols = os.environ.get("COLUMNS")
     if cols and cols.isdigit():
-        return int(cols)
+        n = int(cols)
+        if n > 0:
+            return n
     try:
-        return shutil.get_terminal_size((default, 24)).columns
+        cols = shutil.get_terminal_size((default, 24)).columns
+        return cols if cols > 0 else default
     except Exception:
         return default
 
@@ -171,18 +236,38 @@ def _run_upstream(cmd: str, stdin_data: str, timeout: float = 2.0) -> str:
 
 
 def _combine(upstream_out: str, buddy: str | None) -> str:
-    """Merge upstream (left) with buddy (right). Buddy is always anchored at
-    the right edge of the usable area (`width - bud_width - GAP`); upstream
-    rows that are too wide get ANSI-aware truncated with `…` so the buddy
-    column stays clean."""
+    """Merge upstream (left) with buddy (right). Buddy meta is always
+    anchored to the terminal's right edge; upstream rows that don't fit get
+    ANSI-aware truncated with `…`. When the terminal is too narrow for both
+    at full size, the buddy art shrinks (truncated from the left, keeping the
+    rightmost meta columns) before upstream is dropped — claude-hud always
+    keeps at least 1 column with `…`, so neither side disappears."""
     up_lines = upstream_out.rstrip("\n").split("\n") if upstream_out else [""]
     bud_lines = buddy.split("\n") if buddy else []
     if not bud_lines:
         return upstream_out.rstrip("\n")
 
     bud_width = max((_visible_width(l) for l in bud_lines), default=0)
-    width = _terminal_width() - RIGHT_MARGIN
-    target_left = max(0, width - bud_width - GAP)
+    # `width - 1` keeps one safety column: some terminals wrap when content
+    # reaches column N exactly, and a wrap pushes the row below the visible
+    # statusline area, which is what makes the buddy "disappear" at narrow
+    # widths. Leaving 1 column free avoids that across xterm / Windows
+    # Terminal / iTerm2 alike.
+    width = max(0, _terminal_width() - RIGHT_MARGIN - 1)
+    min_upstream = 1  # guarantee claude-hud keeps at least `…`.
+    if width >= bud_width + GAP + min_upstream:
+        target_left = width - bud_width - GAP
+        bud_target = bud_width
+    elif width > GAP + min_upstream:
+        # Cramped: buddy art shrinks to make room for at least 1 col of
+        # upstream. The buddy is truncated from the *left*, keeping the
+        # rightmost meta columns flush against the right edge.
+        target_left = min_upstream
+        bud_target = max(0, width - GAP - min_upstream)
+    else:
+        # Microscopic terminal — drop upstream as a last resort.
+        target_left = 0
+        bud_target = max(0, width)
 
     n = max(len(up_lines), len(bud_lines))
     out: list[str] = []
@@ -191,9 +276,21 @@ def _combine(upstream_out: str, buddy: str | None) -> str:
         bud = bud_lines[i] if i < len(bud_lines) else ""
         if _visible_width(up) > target_left:
             up = _truncate_visible(up, target_left)
-        pad = max(0, target_left - _visible_width(up))
-        # RESET before spacer wipes any leftover bg from upstream.
-        out.append(f"{up}{RESET}{' ' * pad}{' ' * GAP}{bud}")
+        if bud and _visible_width(bud) > bud_target:
+            bud = _truncate_visible_left(bud, bud_target)
+        if target_left == 0 and bud:
+            line = " " * max(0, width - _visible_width(bud)) + bud
+        elif bud:
+            pad = max(0, target_left - _visible_width(up))
+            line = f"{up}{RESET}{' ' * pad}{' ' * GAP}{bud}"
+        else:
+            line = f"{up}{RESET}"
+        # Final guard: claude-hud's own ANSI sequences can carry zero-width
+        # metadata that surprises grapheme counters. Hard-truncate the
+        # composed line to width as a last resort.
+        if _visible_width(line) > width:
+            line = _truncate_visible(line, width)
+        out.append(line)
     return "\n".join(out)
 
 
