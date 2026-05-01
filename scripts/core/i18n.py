@@ -73,6 +73,62 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "en": "  └─ learned \"{alias}\" as a new way to spell {canonical}",
         "zh": "  └─ 已记下「{alias}」作为{canonical}的新叫法",
     },
+
+    # cmd_today.py
+    "today.usage": {
+        "en": "Usage: /sip-today",
+        "zh": "用法: /sip-today",
+    },
+    "today.empty": {
+        "en": "No sips logged on {date}.",
+        "zh": "{date} 还没有打卡。",
+    },
+    "today.header": {
+        "en": "Today ({date}) · {count} sip(s)",
+        "zh": "今日（{date}）· 共 {count} 杯",
+    },
+
+    # cmd_month.py
+    "month.usage": {
+        "en": "Usage: /sip-month [YYYY-MM]   (defaults to last month)",
+        "zh": "用法: /sip-month [YYYY-MM]   （默认上月）",
+    },
+    "month.bad_arg": {
+        "en": "Bad month argument: {err}",
+        "zh": "月份参数错误: {err}",
+    },
+    "month.empty": {
+        "en": "No sips logged in {year}-{month:02d}.",
+        "zh": "{year}-{month:02d} 没有打卡记录。",
+    },
+    "month.header": {
+        "en": "{year}-{month:02d} · {count} sip(s)",
+        "zh": "{year}-{month:02d} · 共 {count} 杯",
+    },
+    "month.top_drinks_label": {
+        "en": "  top drinks:",
+        "zh": "  常喝:",
+    },
+    "month.by_category_label": {
+        "en": "  by category:",
+        "zh": "  按类别:",
+    },
+    "month.by_rarity_label": {
+        "en": "  rarities: {summary}",
+        "zh": "  稀有度: {summary}",
+    },
+    "month.soulmate": {
+        "en": "  soulmate pair: {drink} × {project} · {count} sip(s)",
+        "zh": "  灵魂搭子: {drink} × {project} · {count} 杯",
+    },
+    "month.latest": {
+        "en": "  latest: {when}  {drink} · {rarity} · {project}",
+        "zh": "  最近一杯: {when}  {drink} · {rarity} · {project}",
+    },
+    "month.cleansed": {
+        "en": "  clean days: {days}",
+        "zh": "  清醒日: {days}",
+    },
     "sip.no_sticker": {
         "en": "Sticker asset missing — run scripts/_gen_phase0_sticker.py first.",
         "zh": "缺少贴纸资源，先跑 scripts/_gen_phase0_sticker.py 生成。",
