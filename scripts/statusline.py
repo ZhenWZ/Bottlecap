@@ -240,14 +240,18 @@ def _bud_width(buddy: str) -> int:
     return max((_visible_width(l) for l in buddy.split("\n")), default=0)
 
 
-def _merge_lines(upstream_out: str, buddy: str, *, width: int) -> str:
+def _merge_lines(upstream_out: str, buddy: str, *, width: int, gap: int = GAP) -> str:
     """Right-anchor `buddy` in a `width`-cell column with `upstream_out` on
     the left, truncating upstream when needed. Each buddy variant is
-    pre-padded to a uniform width, so we just compute one `target_left`."""
+    pre-padded to a uniform width, so we just compute one `target_left`.
+
+    `gap` is the spacer between upstream and buddy. The caller in `_combine`
+    shrinks it from the default 2 down to 0 on narrow terminals so the
+    full buddy variant stays visible longer before we drop to a smaller form."""
     up_lines = upstream_out.rstrip("\n").split("\n") if upstream_out else [""]
     bud_lines = buddy.split("\n")
     bud_w = _bud_width(buddy)
-    target_left = max(0, width - bud_w - GAP)
+    target_left = max(0, width - bud_w - gap)
 
     n = max(len(up_lines), len(bud_lines))
     out: list[str] = []
@@ -260,7 +264,7 @@ def _merge_lines(upstream_out: str, buddy: str, *, width: int) -> str:
             line = bud
         else:
             pad = max(0, target_left - _visible_width(up))
-            line = f"{up}{RESET}{' ' * pad}{' ' * GAP}{bud}"
+            line = f"{up}{RESET}{' ' * pad}{' ' * gap}{bud}"
         if _visible_width(line) > width:
             line = _truncate_visible(line, width)
         out.append(line)
@@ -278,13 +282,18 @@ def _combine(
     "hud" → drop buddy).
 
     Ladder (in feasibility order):
-      1. side-by-side full           → bud_full + GAP + min_upstream <= width
-      2. side-by-side vertical       → bud_vertical_w + GAP + min_upstream <= width
-      3. side-by-side icon-only      → bud_icon_w + GAP + min_upstream <= width
+      1. side-by-side full           → bud_full + gap + min_upstream <= width
+      2. side-by-side vertical       → bud_vertical_w + gap + min_upstream <= width
+      3. side-by-side icon-only      → bud_icon_w + gap + min_upstream <= width
       4. tie-break:
          - wrap_priority == "buddy" : drop upstream, show widest buddy
                                        form that fits in `width`
          - wrap_priority == "hud"   : show upstream as-is (no buddy row)
+
+    `gap` is adaptive: at each tier we use `min(GAP, width - bud_w - 1)`,
+    so the full buddy holds onto the row even when the spacer has to
+    collapse to 0. Showing the buddy intact matters more than the
+    decorative gap.
     """
     width = max(0, _terminal_width() - RIGHT_MARGIN - 1)
 
@@ -301,10 +310,15 @@ def _combine(
     vertical_w = _bud_width(buddy.vertical)
     icon_w = _bud_width(buddy.icon_only)
 
-    # 1–3: try side-by-side variants from richest to leanest.
+    # 1–3: try side-by-side variants from richest to leanest. Gap shrinks
+    # from GAP down to 0 as needed — keeping the full buddy on screen at
+    # narrow widths beats the visual breathing room of a 2-cell spacer.
     for variant in (buddy.full, buddy.vertical, buddy.icon_only):
-        if width >= _bud_width(variant) + GAP + min_upstream:
-            return _merge_lines(upstream_out, variant, width=width)
+        bud_w = _bud_width(variant)
+        slack = width - bud_w - min_upstream
+        if slack >= 0:
+            gap = min(GAP, slack)
+            return _merge_lines(upstream_out, variant, width=width, gap=gap)
 
     # 4: tie-break.
     if wrap_priority == "hud":
