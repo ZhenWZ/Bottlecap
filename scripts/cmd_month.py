@@ -21,9 +21,14 @@ from core.config import STICKERS_DIR  # noqa: E402
 from core.i18n import t  # noqa: E402
 
 
-_CELL_PIXEL_SIZE = 4   # → 4 cols art × 2 char rows
+_CELL_PIXEL_SIZE = 8   # → 8 cols art × 4 char rows. Matches the buddy
+                       # icon size; a 4×4 thumbnail averaged each output
+                       # pixel over an 8×8 source block, which dissolved the
+                       # silhouette. 8×8 averages 4×4 source blocks instead
+                       # so the drink stays recognizable in the calendar.
 _CELL_GAP = 2          # spaces between cells
-_CELL_HEIGHT = 3       # date row + 2 art rows
+_CELL_HEIGHT = 5       # date row + 4 art rows (8 px ÷ 2 half-block rows)
+_CELL_ART_ROWS = _CELL_HEIGHT - 1
 _DOT_GLYPH = "·"
 
 
@@ -40,25 +45,24 @@ def _select_sticker(canonical: str, rarity: str, category: str) -> Path:
 
 
 def _render_cell(day_num: int | None, pick: recall.DayPick | None) -> list[str]:
-    """Return a 3-line cell of width _CELL_PIXEL_SIZE. day_num=None means
-    the day belongs to a neighboring month → blank cell."""
+    """Return a `_CELL_HEIGHT`-line cell of width _CELL_PIXEL_SIZE.
+    day_num=None means the day belongs to a neighboring month → blank cell."""
     width = _CELL_PIXEL_SIZE
     if day_num is None:
-        return [" " * width, " " * width, " " * width]
+        return [" " * width] * _CELL_HEIGHT
     date_label = f"{day_num:>2d}".ljust(width)
     if pick is None:
-        # Empty day — faint dot in the center.
-        body = [
-            (_DOT_GLYPH + " ").center(width),
-            "".center(width),
-        ]
+        # Empty day — faint dot centered in the art block.
+        body = [" " * width] * _CELL_ART_ROWS
+        body[_CELL_ART_ROWS // 2] = _DOT_GLYPH.center(width)
         return [date_label, *body]
     sticker = _select_sticker(pick.drink_canonical, pick.rarity, pick.drink_category)
     icon = render.render_icon(sticker, size=_CELL_PIXEL_SIZE)
-    # render_icon returns half-block lines; for size=4 we get up to 2 rows.
-    while len(icon) < 2:
+    # render_icon returns half-block lines; for size=8 we expect up to 4
+    # rows but it may trim leading-blank rows of the sprite, so pad to fixed.
+    while len(icon) < _CELL_ART_ROWS:
         icon.append(" " * width)
-    return [date_label, icon[0], icon[1]]
+    return [date_label, *icon[:_CELL_ART_ROWS]]
 
 
 def _render_calendar_grid(year: int, month: int, picks: dict[date, recall.DayPick]) -> str:
