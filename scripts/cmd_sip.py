@@ -17,14 +17,25 @@ from core.i18n import current_lang, t  # noqa: E402
 from core.rarity import Rarity, compute_rarity  # noqa: E402
 
 
-def _select_sticker(canonical_name: str, rarity: Rarity) -> Optional[Path]:
-    """Phase 0: every drink falls back to the latte placeholder. Phase 1 will
-    look up `stickers` table by (canonical_name, rarity) with proper artwork."""
-    candidate = STICKERS_DIR / rarity.value / f"{canonical_name}.png"
-    if candidate.exists():
-        return candidate
-    fallback = STICKERS_DIR / "common" / "latte.png"
-    return fallback if fallback.exists() else None
+def _select_sticker(canonical_name: str, rarity: Rarity, category: str) -> Optional[Path]:
+    """Pick the best sticker for this drink. Priority:
+
+    1. STICKERS_DIR/<rarity>/<canonical_name>.png — bespoke art at this rarity.
+    2. STICKERS_DIR/common/<canonical_name>.png   — bespoke art (any rarity).
+    3. STICKERS_DIR/common/<category>.png         — Phase 1 category fallback.
+    4. STICKERS_DIR/common/latte.png              — final hard fallback so the
+                                                    render layer never sees None.
+    """
+    candidates = [
+        STICKERS_DIR / rarity.value / f"{canonical_name}.png",
+        STICKERS_DIR / "common" / f"{canonical_name}.png",
+        STICKERS_DIR / "common" / f"{category}.png",
+        STICKERS_DIR / "common" / "latte.png",
+    ]
+    for p in candidates:
+        if p.exists():
+            return p
+    return None
 
 
 def _insert_log(
@@ -102,7 +113,7 @@ def main(argv: list[str]) -> int:
         )
         ctx = context.gather()
         rarity = compute_rarity(drink, ctx)
-        sticker_path = _select_sticker(drink.canonical_name, rarity)
+        sticker_path = _select_sticker(drink.canonical_name, rarity, drink.category)
         if sticker_path is None:
             print(t("sip.no_sticker"), file=sys.stderr)
             return 3
