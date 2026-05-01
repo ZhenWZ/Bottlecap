@@ -278,6 +278,35 @@ def render_buddy_vertical(
     return "\n".join(out)
 
 
+# Stamp / envelope / seal / chop borders for the small icons used by
+# /sip-today. Each row in cmd_today picks one randomly (seeded by log_id) so
+# the page reads as a sticker book — same data, varied frames.
+_STAMP_STYLES: dict[str, dict[str, str]] = {
+    "postage":  {"tl": "·", "tr": "·", "bl": "·", "br": "·", "h": "·", "v": "·"},
+    "wax":      {"tl": "╭", "tr": "╮", "bl": "╰", "br": "╯", "h": "┄", "v": "┊"},
+    "envelope": {"tl": "┌", "tr": "┐", "bl": "└", "br": "┘", "h": "─", "v": "│"},
+    "seal":     {"tl": "✦", "tr": "✦", "bl": "✦", "br": "✦", "h": "━", "v": "┃"},
+    "chop":     {"tl": "╬", "tr": "╬", "bl": "╬", "br": "╬", "h": "═", "v": "║"},
+    "dotted":   {"tl": "┌", "tr": "┐", "bl": "└", "br": "┘", "h": "┈", "v": "┊"},
+}
+STAMP_STYLE_NAMES: tuple[str, ...] = tuple(_STAMP_STYLES.keys())
+
+
+def render_stamp(art_lines: list[str], style: str = "envelope") -> list[str]:
+    """Wrap pre-rendered icon lines in one of the decorative border styles
+    above. Inner width is taken from the widest art line; shorter lines are
+    right-padded with spaces so the right border lines up."""
+    s = _STAMP_STYLES.get(style, _STAMP_STYLES["envelope"])
+    inner_width = max((_strip_ansi_len(line) for line in art_lines), default=0)
+    h_bar = s["h"] * inner_width
+    out = [f"{s['tl']}{h_bar}{s['tr']}"]
+    for line in art_lines:
+        pad = " " * max(0, inner_width - _strip_ansi_len(line))
+        out.append(f"{s['v']}{line}{RESET}{pad}{s['v']}")
+    out.append(f"{s['bl']}{h_bar}{s['br']}")
+    return out
+
+
 def render_buddy_icon_only(sticker_path: Path) -> str:
     """Last-resort buddy: just the 8×8 art, no meta. Same width as full buddy
     art so layout math doesn't change."""
