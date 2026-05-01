@@ -7,6 +7,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 ASSETS_DIR = PLUGIN_ROOT / "assets"
 CATALOG_SEED = ASSETS_DIR / "catalog" / "default_drinks.json"
 STICKERS_DIR = ASSETS_DIR / "stickers"
+LEGENDARY_COMBOS = ASSETS_DIR / "legendary_combos.yaml"
 
 # Tests / sandboxed runs override DATA_HOME via $BOTTLECAP_DATA_HOME so they
 # don't clobber the user's real bottlecap.db.

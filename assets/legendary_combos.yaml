@@ -1,0 +1,35 @@
+# Legendary card triggers — SPEC §8.2.
+#
+# Each entry is a named combo with a `conditions` map. A combo matches when
+# ALL conditions evaluate true; if any combo matches, the rarity is LEGENDARY.
+# Add new combos by appending to this list — the matcher is data-driven, no
+# code changes needed.
+#
+# Available conditions:
+#   hour_between: [start, end]   inclusive start, exclusive end. Use 26 to mean
+#                                "02:00 the next day" (i.e. the range wraps).
+#   weekday: int or [int, ...]   Mon=0 … Sun=6.
+#   drink_category: [str, ...]   matches if drink.category ∈ list.
+#   drink_tag: [str, ...]        matches if any of drink.tags ∈ list.
+#   session_hours_min: float     ctx.session_hours ≥ this.
+#
+# The `weather_contains` condition listed in SPEC is reserved for Phase 3
+# (weather integration); combos using it short-circuit to "not matched"
+# until weather is wired up.
+
+- name: Hemingway's Night
+  conditions:
+    hour_between: [0, 5]
+    drink_category: ["spirit", "cocktail"]
+    weather_contains: ["rain", "storm"]
+
+- name: Friday Night Beer Run
+  conditions:
+    weekday: 4
+    hour_between: [22, 26]
+    drink_category: ["beer"]
+
+- name: Espresso Marathon
+  conditions:
+    drink_category: ["coffee"]
+    session_hours_min: 6
