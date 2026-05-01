@@ -86,44 +86,6 @@ def _truncate_visible(line: str, max_width: int) -> str:
     return "".join(out)
 
 
-def _truncate_visible_left(line: str, max_width: int) -> str:
-    """Like `_truncate_visible` but drops columns from the *left*, keeping the
-    rightmost `max_width` visible columns. Used when the buddy needs to shrink
-    to fit a narrow terminal — the meta text on the right is more important
-    than the pixel art on the left, so we trim the art side first.
-
-    If anything was dropped, prepend `…` (1 col). All preceding ANSI sequences
-    are dropped along with their characters, and the kept tail is preceded by
-    a RESET so we start with a clean SGR state."""
-    if max_width <= 0:
-        return RESET
-    if _visible_width(line) <= max_width:
-        return line
-    # Walk left-to-right, recording (start_pos, visible_col) for each text
-    # char. Then pick the smallest start_pos whose remaining visible width
-    # fits in (max_width - 1) so we have room for the leading `…`.
-    chars: list[tuple[int, int, int]] = []  # (pos, end_pos, char_width)
-    pos = 0
-    while pos < len(line):
-        m = ANSI_RE.match(line, pos)
-        if m:
-            pos = m.end()
-            continue
-        ch = line[pos]
-        chars.append((pos, pos + 1, _char_width(ch)))
-        pos += 1
-    total = sum(cw for _, _, cw in chars)
-    keep = max_width - 1  # leave 1 col for the leading `…`
-    cumulative = 0
-    keep_from = len(line)
-    for start, _, cw in chars:
-        if total - cumulative <= keep:
-            keep_from = start
-            break
-        cumulative += cw
-    return "…" + RESET + line[keep_from:]
-
-
 def _terminal_width(default: int = 120) -> int:
     # Claude Code invokes the statusline with stdout piped, so
     # shutil.get_terminal_size() can't read stdout's TTY size and silently
@@ -161,8 +123,28 @@ def _terminal_width(default: int = 120) -> int:
         return default
 
 
-def _render_buddy() -> tuple[Optional[str], str | None]:
-    """Returns (buddy_text, upstream_cmd). buddy_text is None when buddy is off."""
+class _BuddyVariants:
+    """Three pre-rendered buddy layouts so `_combine` can pick whichever fits."""
+
+    __slots__ = ("full", "vertical", "icon_only")
+
+    def __init__(self, full: str, vertical: str, icon_only: str) -> None:
+        self.full = full
+        self.vertical = vertical
+        self.icon_only = icon_only
+
+
+def _render_buddy() -> tuple[Optional["_BuddyVariants | str"], str | None, str]:
+    """Returns (buddy, upstream_cmd, wrap_priority).
+
+    `buddy` is one of:
+      - None       : buddy disabled
+      - str        : empty-state hint (rendered as-is, never decomposed)
+      - _BuddyVariants : full / vertical / icon-only ready to merge
+
+    `wrap_priority` is "buddy" (default) or "hud", read from
+    meta.wrap_priority. Controls the tie-break when neither layout fits.
+    """
     from core import catalog, db, render
     from core.config import STICKERS_DIR
     from core.i18n import current_lang
@@ -170,8 +152,11 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
 
     with db.connect() as conn:
         upstream = db.get_meta(conn, "upstream_statusline_cmd")
+        wrap_priority = db.get_meta(conn, "wrap_priority", "buddy") or "buddy"
+        if wrap_priority not in ("buddy", "hud"):
+            wrap_priority = "buddy"
         if db.get_meta(conn, "buddy_enabled", "0") != "1":
-            return None, upstream
+            return None, upstream, wrap_priority
 
         row = conn.execute(
             """
@@ -185,7 +170,7 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
         ).fetchone()
 
     if row is None:
-        return t("buddy.empty_hint"), upstream
+        return t("buddy.empty_hint"), upstream, wrap_priority
 
     # Pick the sticker the same way cmd_sip._select_sticker does so the buddy
     # mirrors the card art: bespoke → category fallback → latte placeholder.
@@ -201,7 +186,7 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
             sticker = candidate
             break
     else:
-        return t("buddy.empty_hint"), upstream
+        return t("buddy.empty_hint"), upstream, wrap_priority
 
     when = row["logged_at"]
     if "T" in when and len(when) >= 16:
@@ -222,14 +207,18 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
         ),
         current_lang(),
     )
-    buddy = render.render_buddy(
-        sticker,
-        rarity,
-        drink_name=drink_label,
-        category=row["category"],
-        when=when,
+    variants = _BuddyVariants(
+        full=render.render_buddy(
+            sticker, rarity,
+            drink_name=drink_label, category=row["category"], when=when,
+        ),
+        vertical=render.render_buddy_vertical(
+            sticker, rarity,
+            drink_name=drink_label, category=row["category"], when=when,
+        ),
+        icon_only=render.render_buddy_icon_only(sticker),
     )
-    return buddy, upstream
+    return variants, upstream, wrap_priority
 
 
 def _run_upstream(cmd: str, stdin_data: str, timeout: float = 2.0) -> str:
@@ -247,39 +236,18 @@ def _run_upstream(cmd: str, stdin_data: str, timeout: float = 2.0) -> str:
         return ""
 
 
-def _combine(upstream_out: str, buddy: str | None) -> str:
-    """Merge upstream (left) with buddy (right). Buddy meta is always
-    anchored to the terminal's right edge; upstream rows that don't fit get
-    ANSI-aware truncated with `…`. When the terminal is too narrow for both
-    at full size, the buddy art shrinks (truncated from the left, keeping the
-    rightmost meta columns) before upstream is dropped — claude-hud always
-    keeps at least 1 column with `…`, so neither side disappears."""
-    up_lines = upstream_out.rstrip("\n").split("\n") if upstream_out else [""]
-    bud_lines = buddy.split("\n") if buddy else []
-    if not bud_lines:
-        return upstream_out.rstrip("\n")
+def _bud_width(buddy: str) -> int:
+    return max((_visible_width(l) for l in buddy.split("\n")), default=0)
 
-    bud_width = max((_visible_width(l) for l in bud_lines), default=0)
-    # `width - 1` keeps one safety column: some terminals wrap when content
-    # reaches column N exactly, and a wrap pushes the row below the visible
-    # statusline area, which is what makes the buddy "disappear" at narrow
-    # widths. Leaving 1 column free avoids that across xterm / Windows
-    # Terminal / iTerm2 alike.
-    width = max(0, _terminal_width() - RIGHT_MARGIN - 1)
-    min_upstream = 1  # guarantee claude-hud keeps at least `…`.
-    if width >= bud_width + GAP + min_upstream:
-        target_left = width - bud_width - GAP
-        bud_target = bud_width
-    elif width > GAP + min_upstream:
-        # Cramped: buddy art shrinks to make room for at least 1 col of
-        # upstream. The buddy is truncated from the *left*, keeping the
-        # rightmost meta columns flush against the right edge.
-        target_left = min_upstream
-        bud_target = max(0, width - GAP - min_upstream)
-    else:
-        # Microscopic terminal — drop upstream as a last resort.
-        target_left = 0
-        bud_target = max(0, width)
+
+def _merge_lines(upstream_out: str, buddy: str, *, width: int) -> str:
+    """Right-anchor `buddy` in a `width`-cell column with `upstream_out` on
+    the left, truncating upstream when needed. Each buddy variant is
+    pre-padded to a uniform width, so we just compute one `target_left`."""
+    up_lines = upstream_out.rstrip("\n").split("\n") if upstream_out else [""]
+    bud_lines = buddy.split("\n")
+    bud_w = _bud_width(buddy)
+    target_left = max(0, width - bud_w - GAP)
 
     n = max(len(up_lines), len(bud_lines))
     out: list[str] = []
@@ -288,22 +256,70 @@ def _combine(upstream_out: str, buddy: str | None) -> str:
         bud = bud_lines[i] if i < len(bud_lines) else ""
         if _visible_width(up) > target_left:
             up = _truncate_visible(up, target_left)
-        if bud and _visible_width(bud) > bud_target:
-            bud = _truncate_visible_left(bud, bud_target)
-        if target_left == 0 and bud:
-            line = " " * max(0, width - _visible_width(bud)) + bud
-        elif bud:
+        if target_left == 0:
+            line = bud
+        else:
             pad = max(0, target_left - _visible_width(up))
             line = f"{up}{RESET}{' ' * pad}{' ' * GAP}{bud}"
-        else:
-            line = f"{up}{RESET}"
-        # Final guard: claude-hud's own ANSI sequences can carry zero-width
-        # metadata that surprises grapheme counters. Hard-truncate the
-        # composed line to width as a last resort.
         if _visible_width(line) > width:
             line = _truncate_visible(line, width)
         out.append(line)
     return "\n".join(out)
+
+
+def _combine(
+    upstream_out: str,
+    buddy: "_BuddyVariants | str | None",
+    *,
+    wrap_priority: str = "buddy",
+) -> str:
+    """Pick the widest buddy variant that fits next to upstream; if none
+    fits, drop one side based on `wrap_priority` ("buddy" → drop upstream,
+    "hud" → drop buddy).
+
+    Ladder (in feasibility order):
+      1. side-by-side full           → bud_full + GAP + min_upstream <= width
+      2. side-by-side vertical       → bud_vertical_w + GAP + min_upstream <= width
+      3. side-by-side icon-only      → bud_icon_w + GAP + min_upstream <= width
+      4. tie-break:
+         - wrap_priority == "buddy" : drop upstream, show widest buddy
+                                       form that fits in `width`
+         - wrap_priority == "hud"   : show upstream as-is (no buddy row)
+    """
+    width = max(0, _terminal_width() - RIGHT_MARGIN - 1)
+
+    # No buddy at all — pass upstream through.
+    if buddy is None:
+        return upstream_out.rstrip("\n")
+
+    # Empty-state hint (string) — same right-anchoring math as a one-line buddy.
+    if isinstance(buddy, str):
+        return _merge_lines(upstream_out, buddy, width=width)
+
+    min_upstream = 1  # guarantee at least `…` of upstream when we keep it.
+    full_w = _bud_width(buddy.full)
+    vertical_w = _bud_width(buddy.vertical)
+    icon_w = _bud_width(buddy.icon_only)
+
+    # 1–3: try side-by-side variants from richest to leanest.
+    for variant in (buddy.full, buddy.vertical, buddy.icon_only):
+        if width >= _bud_width(variant) + GAP + min_upstream:
+            return _merge_lines(upstream_out, variant, width=width)
+
+    # 4: tie-break.
+    if wrap_priority == "hud":
+        # Drop the buddy entirely; pass upstream through verbatim.
+        return upstream_out.rstrip("\n")
+
+    # buddy priority: show whichever variant fits across the full width.
+    for variant in (buddy.full, buddy.vertical, buddy.icon_only):
+        if _bud_width(variant) <= width:
+            # Right-anchor with no upstream.
+            return _merge_lines("", variant, width=width)
+
+    # Even icon-only doesn't fit — render icon-only flush left and let the
+    # terminal handle whatever truncation it does. Better than nothing.
+    return _merge_lines("", buddy.icon_only, width=max(width, icon_w))
 
 
 def main() -> int:
@@ -314,17 +330,16 @@ def main() -> int:
         except Exception:
             pass
 
-        buddy, upstream_cmd = _render_buddy()
+        buddy, upstream_cmd, wrap_priority = _render_buddy()
 
         if upstream_cmd:
             up_out = _run_upstream(upstream_cmd, stdin_data)
-            sys.stdout.write(_combine(up_out, buddy))
+            sys.stdout.write(_combine(up_out, buddy, wrap_priority=wrap_priority))
             sys.stdout.write("\n" * STATUS_RESERVE_ROWS)
         elif buddy:
-            # Solo mode: still anchor buddy to the right edge so it sits in the
-            # same place users expect from wrap mode. _combine with empty
-            # upstream handles the math.
-            sys.stdout.write(_combine("", buddy))
+            # Solo mode: no upstream, so wrap_priority is irrelevant. The
+            # _combine path with empty upstream still handles right-anchoring.
+            sys.stdout.write(_combine("", buddy, wrap_priority=wrap_priority))
             sys.stdout.write("\n" * STATUS_RESERVE_ROWS)
         # else: no upstream, no buddy → empty stdout (statusline blanks out).
     except Exception:

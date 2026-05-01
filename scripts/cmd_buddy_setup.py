@@ -90,6 +90,17 @@ def _get_upstream() -> str | None:
         return db.get_meta(conn, "upstream_statusline_cmd")
 
 
+def _set_wrap_priority(priority: str | None) -> None:
+    """Persist meta.wrap_priority. Valid values: 'buddy', 'hud', or None to
+    clear (defaults back to 'buddy' at read time)."""
+    with db.connect() as conn:
+        if priority is None:
+            conn.execute("DELETE FROM meta WHERE key='wrap_priority'")
+            conn.commit()
+        else:
+            db.set_meta(conn, "wrap_priority", priority)
+
+
 def install(force: bool = False) -> int:
     data = _load(SETTINGS_PATH)
     existing = data.get("statusLine")
@@ -127,7 +138,7 @@ def install(force: bool = False) -> int:
     return 0
 
 
-def wrap() -> int:
+def wrap(priority: str | None = None) -> int:
     data = _load(SETTINGS_PATH)
     existing = data.get("statusLine")
 
@@ -138,6 +149,8 @@ def wrap() -> int:
             print(t("setup.already_wrap", upstream=short))
         else:
             print(t("setup.already_ours"))
+        if priority in ("buddy", "hud"):
+            _set_wrap_priority(priority)
         return 0
 
     if not existing or not isinstance(existing, dict) or not existing.get("command"):
@@ -146,6 +159,8 @@ def wrap() -> int:
 
     upstream_cmd = existing["command"]
     _set_upstream(upstream_cmd)
+    if priority in ("buddy", "hud"):
+        _set_wrap_priority(priority)
 
     if SETTINGS_PATH.exists():
         bak = _backup(SETTINGS_PATH)
@@ -164,6 +179,7 @@ def remove() -> int:
     if not SETTINGS_PATH.exists():
         print(t("setup.no_settings", path=SETTINGS_PATH))
         _set_upstream(None)
+        _set_wrap_priority(None)
         return 0
     data = _load(SETTINGS_PATH)
     sl = data.get("statusLine")
@@ -184,23 +200,58 @@ def remove() -> int:
         }
         _save(SETTINGS_PATH, data)
         _set_upstream(None)
+        _set_wrap_priority(None)
         print(t("setup.restored", bak=bak))
     else:
         data.pop("statusLine", None)
         _save(SETTINGS_PATH, data)
+        _set_wrap_priority(None)
         print(t("setup.removed", bak=bak))
     return 0
 
 
+def _parse_args(argv: list[str]) -> tuple[str, str | None]:
+    """Returns (mode, priority). mode ∈ {install, force, wrap, remove,
+    usage}; priority is 'buddy', 'hud', or None."""
+    mode: str | None = None
+    priority: str | None = None
+    for a in argv:
+        s = a.strip().lower()
+        if s in ("--remove", "remove", "uninstall"):
+            mode = "remove"
+        elif s in ("--wrap", "wrap"):
+            mode = "wrap"
+        elif s in ("--force", "force", "--overwrite"):
+            mode = "force"
+        elif s in ("", "install", "--install"):
+            if mode is None:
+                mode = "install"
+        elif s.startswith("--wrap-priority="):
+            value = s.split("=", 1)[1].strip()
+            if value in ("buddy", "hud"):
+                priority = value
+            else:
+                return "usage", None
+        elif s in ("--wrap-priority",):
+            # Bare flag without a value — usage error.
+            return "usage", None
+        else:
+            return "usage", None
+    return (mode or "install"), priority
+
+
 def main(argv: list[str]) -> int:
-    arg = (argv[0] if argv else "").strip().lower()
-    if arg in ("--remove", "remove", "uninstall"):
+    mode, priority = _parse_args(argv)
+    if mode == "usage":
+        print(t("setup.usage"), file=sys.stderr)
+        return 2
+    if mode == "remove":
         return remove()
-    if arg in ("--wrap", "wrap"):
-        return wrap()
-    if arg in ("--force", "force", "--overwrite"):
+    if mode == "wrap":
+        return wrap(priority=priority)
+    if mode == "force":
         return install(force=True)
-    if arg in ("", "install", "--install"):
+    if mode == "install":
         return install(force=False)
     print(t("setup.usage"), file=sys.stderr)
     return 2

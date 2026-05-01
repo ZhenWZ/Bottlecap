@@ -316,8 +316,12 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "zh": "✓ 已移除 buddy statusline（备份: {bak}）",
     },
     "setup.usage": {
-        "en": "Usage: /sip-buddy-setup [--wrap | --force | --remove]",
-        "zh": "用法: /sip-buddy-setup [--wrap | --force | --remove]",
+        "en": "Usage: /sip-buddy-setup [--wrap [--wrap-priority=buddy|hud] | --force | --remove]",
+        "zh": "用法: /sip-buddy-setup [--wrap [--wrap-priority=buddy|hud] | --force | --remove]",
+    },
+    "setup.wrap_priority_set": {
+        "en": "  wrap priority: {priority} (when terminal is too narrow, {behavior})",
+        "zh": "  wrap 优先级: {priority}（终端过窄时{behavior}）",
     },
 }
 
