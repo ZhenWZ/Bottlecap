@@ -323,6 +323,12 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "en": "  wrap priority: {priority} (when terminal is too narrow, {behavior})",
         "zh": "  wrap 优先级: {priority}（终端过窄时{behavior}）",
     },
+
+    # cmd_recipe.py
+    "recipe.bartender_moved": {
+        "en": "bartender moved to its own command — try /bartender",
+        "zh": "bartender 已独立为单独命令 — 请使用 /bartender",
+    },
 }
 
 
