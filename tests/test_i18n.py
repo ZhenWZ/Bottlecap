@@ -76,18 +76,16 @@ class FormatterTests(unittest.TestCase):
     def test_t_en_substitution(self) -> None:
         os.environ["BOTTLECAP_LANG"] = "en"
         i18n.reset_cache()
-        msg = i18n.t("sip.unknown", name="x", available="latte, americano")
+        msg = i18n.t("sip.unknown", name="x")
         self.assertIn("Didn't recognize", msg)
         self.assertIn("\"x\"", msg)
-        self.assertIn("latte, americano", msg)
 
     def test_t_zh_substitution(self) -> None:
         os.environ["BOTTLECAP_LANG"] = "zh"
         i18n.reset_cache()
-        msg = i18n.t("sip.unknown", name="x", available="拿铁、美式")
+        msg = i18n.t("sip.unknown", name="x")
         self.assertIn("没认出", msg)
         self.assertIn("「x」", msg)
-        self.assertIn("拿铁、美式", msg)
 
     def test_missing_key_returns_key(self) -> None:
         self.assertEqual(i18n.t("nope.absent"), "nope.absent")

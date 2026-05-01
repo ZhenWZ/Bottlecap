@@ -72,23 +72,34 @@ def main(argv: list[str]) -> int:
     note = " ".join(argv[1:]).strip() or None
 
     with db.connect() as conn:
-        catalog.seed_if_empty(conn)
         result = catalog.resolve(conn, drink_name_input)
 
-        if result.status != catalog.ResolveStatus.HIT or result.drink is None:
+        if result.status == catalog.ResolveStatus.CONFIRM and result.drink is not None:
             lang = current_lang()
-            sep = "、" if lang == "zh" else ", "
-            available = sep.join(
-                catalog.display_name(d, lang)
-                for d in catalog.list_drinks(conn)
-            )
             print(
-                t("sip.unknown", name=drink_name_input, available=available),
+                t(
+                    "sip.confirm",
+                    candidate=catalog.display_name(result.drink, lang),
+                    score=result.score or 0,
+                ),
+                file=sys.stderr,
+            )
+            return 4
+        if result.status != catalog.ResolveStatus.HIT or result.drink is None:
+            print(
+                t("sip.unknown", name=drink_name_input),
                 file=sys.stderr,
             )
             return 1
 
         drink = result.drink
+        learned_alias = (
+            drink_name_input
+            if result.score is not None and result.score < 100
+            and catalog._normalize(drink_name_input)
+            != catalog._normalize(drink.canonical_name)
+            else None
+        )
         ctx = context.gather()
         rarity = compute_rarity(drink, ctx)
         sticker_path = _select_sticker(drink.canonical_name, rarity)
@@ -133,6 +144,8 @@ def main(argv: list[str]) -> int:
     )
     print(card)
     print(t("sip.logged_footer", id=log_id))
+    if learned_alias:
+        print(t("sip.learned_alias", alias=learned_alias, canonical=drink_label))
     return 0
 
 

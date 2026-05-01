@@ -62,8 +62,16 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "zh": "用法: /sip <饮料名> [备注…]",
     },
     "sip.unknown": {
-        "en": "Didn't recognize \"{name}\". Phase 0 only accepts exact matches; available drinks: {available}.",
-        "zh": "没认出「{name}」。Phase 0 仅支持精确匹配，可用饮料：{available}。",
+        "en": "Didn't recognize \"{name}\". Try the canonical name, or add it via /sip-recipe new.",
+        "zh": "没认出「{name}」。换个常见叫法，或用 /sip-recipe new 自定义一个。",
+    },
+    "sip.confirm": {
+        "en": "Did you mean \"{candidate}\" (score {score})? Run /sip {candidate} to log it.",
+        "zh": "你是想说「{candidate}」吗（相似度 {score}）？回 /sip {candidate} 即可记录。",
+    },
+    "sip.learned_alias": {
+        "en": "  └─ learned \"{alias}\" as a new way to spell {canonical}",
+        "zh": "  └─ 已记下「{alias}」作为{canonical}的新叫法",
     },
     "sip.no_sticker": {
         "en": "Sticker asset missing — run scripts/_gen_phase0_sticker.py first.",
