@@ -113,6 +113,11 @@ def connect() -> Iterator[sqlite3.Connection]:
     conn.row_factory = sqlite3.Row
     try:
         _apply_migrations(conn)
+        # Seed/upgrade the drink catalog so every command (today/month/recipe)
+        # sees the latest defaults without each call site repeating the dance.
+        # Hash-gated, so it's a no-op on the hot path (statusline) once seeded.
+        from .catalog import seed_or_upgrade  # avoid import cycle at module load
+        seed_or_upgrade(conn)
         yield conn
     finally:
         conn.close()

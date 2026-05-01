@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass, field
@@ -81,14 +82,30 @@ def display_name(drink: Drink, lang: str) -> str:
     return drink.canonical_name
 
 
-def seed_if_empty(conn: sqlite3.Connection) -> int:
-    """Load default_drinks.json into drinks_catalog if empty. Returns row count."""
-    count = conn.execute("SELECT COUNT(*) FROM drinks_catalog").fetchone()[0]
-    if count > 0:
-        return count
+def _seed_hash() -> str:
+    """sha256 of the seed file. Cheap to compute (<1ms for ~30KB) and gives us
+    a stable "is the seed catalog up to date?" check without storing the
+    whole catalog twice."""
+    try:
+        return hashlib.sha256(CATALOG_SEED.read_bytes()).hexdigest()
+    except OSError:
+        return ""
 
-    with CATALOG_SEED.open(encoding="utf-8") as f:
-        seeds = json.load(f)
+
+def seed_or_upgrade(conn: sqlite3.Connection) -> int:
+    """Insert any seed drinks not yet in the DB. Idempotent: skips work when
+    the seed file's hash matches `meta.catalog_seed_hash`. Custom drinks
+    (`is_custom=1`) added at runtime are never touched. Returns row count."""
+    digest = _seed_hash()
+    cur = conn.execute("SELECT value FROM meta WHERE key='catalog_seed_hash'").fetchone()
+    if cur and cur[0] == digest and digest:
+        return conn.execute("SELECT COUNT(*) FROM drinks_catalog").fetchone()[0]
+
+    try:
+        with CATALOG_SEED.open(encoding="utf-8") as f:
+            seeds = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return conn.execute("SELECT COUNT(*) FROM drinks_catalog").fetchone()[0]
 
     now = datetime.now(timezone.utc).isoformat()
     for d in seeds:
@@ -110,8 +127,19 @@ def seed_if_empty(conn: sqlite3.Connection) -> int:
                 now,
             ),
         )
+    if digest:
+        conn.execute(
+            "INSERT INTO meta(key, value) VALUES('catalog_seed_hash', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (digest,),
+        )
     conn.commit()
+    _seed_display_en.cache_clear()
     return conn.execute("SELECT COUNT(*) FROM drinks_catalog").fetchone()[0]
+
+
+# Back-compat shim: cmd_sip.py and tests still call seed_if_empty.
+seed_if_empty = seed_or_upgrade
 
 
 def resolve(conn: sqlite3.Connection, user_input: str) -> ResolveResult:
