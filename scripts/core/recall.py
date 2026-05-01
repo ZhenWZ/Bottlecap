@@ -101,6 +101,64 @@ def resolve_month(arg: Optional[str], *, today: Optional[date] = None) -> tuple[
     return year, month
 
 
+@dataclass
+class DayPick:
+    """Per-day "primary" drink for the calendar grid in /sip-month. The pick
+    is the drink with the most logs that day; ties are broken by latest
+    timestamp."""
+    drink_canonical: str
+    drink_category: str
+    rarity: str
+    count: int
+
+
+def day_pick(conn: sqlite3.Connection, year: int, month: int) -> dict[date, DayPick]:
+    """Return one DayPick per logged day in the given month.
+
+    Strategy: pull every log in the month, group by date, then pick the
+    most-common drink per day with timestamp as tiebreaker. Doing the work
+    in Python keeps the SQL trivial and avoids window-function flavor drift
+    across SQLite versions."""
+    start, end = _month_bounds(year, month)
+    rows = conn.execute(
+        """
+        SELECT l.logged_at, l.rarity, c.canonical_name, c.category
+        FROM drink_logs l
+        JOIN drinks_catalog c ON c.id = l.drink_id
+        WHERE l.logged_at >= ? AND l.logged_at < ?
+        ORDER BY l.logged_at ASC
+        """,
+        (start, end),
+    ).fetchall()
+    by_day: dict[date, list[sqlite3.Row]] = {}
+    for r in rows:
+        d = datetime.fromisoformat(r["logged_at"]).date()
+        by_day.setdefault(d, []).append(r)
+    out: dict[date, DayPick] = {}
+    for d, day_rows in by_day.items():
+        counter: Counter[str] = Counter()
+        last_seen: dict[str, sqlite3.Row] = {}
+        for r in day_rows:
+            counter[r["canonical_name"]] += 1
+            last_seen[r["canonical_name"]] = r  # later iterations win — rows are ASC
+        # Sort by (count, last-seen-time) descending. Counter.most_common
+        # tiebreaks by insertion order, which isn't what we want.
+        ranked = sorted(
+            counter.items(),
+            key=lambda kv: (kv[1], last_seen[kv[0]]["logged_at"]),
+            reverse=True,
+        )
+        winner_name, winner_count = ranked[0]
+        winner_row = last_seen[winner_name]
+        out[d] = DayPick(
+            drink_canonical=winner_name,
+            drink_category=winner_row["category"],
+            rarity=winner_row["rarity"],
+            count=winner_count,
+        )
+    return out
+
+
 def build_month_report(conn: sqlite3.Connection, year: int, month: int) -> MonthReport:
     """Phase 1: numerical stats only. Phase 2 feeds the same dataclass to an
     LLM prompt for narrative slides, so adding fields here is forward-
