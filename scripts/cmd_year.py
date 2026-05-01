@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """/sip-year — GitHub-style heatmap + one rotating highlight line.
 
-Layout:
+Layout (matches GitHub's contribution graph: month labels along the top,
+only Mon/Wed/Fri labeled on the left, contiguous week columns):
 
   YYYY · N sip(s) · D days
-  Mon  ████░ ▓▓·░ ····· ····· ····· ····· ····· ·····
-  Tue  ····· ····· ····· ····· ····· ····· ····· ·····
-  Wed  ····· ····· ····· ····· ····· ····· ····· ·····
-  Thu  ····· ····· ····· ····· ····· ····· ····· ·····
-  Fri  ····· ····· ····· ····· ····· ····· ····· ·····
-  Sat  ····· ····· ····· ····· ····· ····· ····· ·····
-  Sun  ····· ····· ····· ····· ····· ····· ····· ·····
+
+       Jan    Feb    Mar  ...  Dec
+  Mon  ████░▓▓·░·······································
+       ·······················                ·······
+  Wed  ················                       ·······
+       ·······················                ·······
+  Fri  ················                       ·······
+       ·······················                ·······
+       ·······················                ·······
   legend: · 0 ░ 1 ▒ 2-3 ▓ 4-6 █ 7+
 
   > <one Spotify-Wrapped-style highlight line, picked at random>
@@ -30,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core import db, recall  # noqa: E402
 from core.config import YEAR_HIGHLIGHTS  # noqa: E402
 from core.i18n import current_lang, t  # noqa: E402
+from core.render import _strip_ansi_len as _visible_width  # noqa: E402
 
 # Heatmap glyphs by daily count. Single char each → 1 col per day cell.
 _HEAT_GLYPHS = ("·", "░", "▒", "▓", "█")
@@ -47,8 +51,41 @@ def _glyph_for(count: int) -> str:
     return _HEAT_GLYPHS[4]
 
 
-_WEEKDAY_LABELS_EN = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-_WEEKDAY_LABELS_ZH = ("一", "二", "三", "四", "五", "六", "日")
+_WEEKDAY_LABELS_EN = ("Mon", "", "Wed", "", "Fri", "", "")
+_WEEKDAY_LABELS_ZH = ("一", "", "三", "", "五", "", "")
+
+# Month labels stay English in both locales — same convention as rarity
+# labels (see CLAUDE.md). Wide CJK chars (`月`) misalign the column-per-week
+# grid because each char takes 2 terminal cells, so the heatmap shifts under
+# them. Keeping ASCII guarantees one cell per column.
+_MONTH_LABELS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _month_label_row(year: int, first_monday: date, total_weeks: int, label_w: int) -> str:
+    """Build the top header row that places each month abbreviation at the
+    column where that month's first day's containing-week starts.
+
+    GitHub's contribution graph anchors `Feb` to the first column where Feb
+    begins (the week containing Feb 1). We do the same. If the resulting
+    label would collide with the previous label (e.g. months whose first-of
+    is in adjacent weeks), the later one wins because we overwrite — that's
+    fine for a 53-col grid since adjacent first-of-months are 4-5 weeks apart.
+    """
+    line = [" "] * total_weeks
+    for month in range(1, 13):
+        first = date(year, month, 1)
+        # Find the column of the week containing this date.
+        col = (first - first_monday).days // 7
+        if col < 0 or col >= total_weeks:
+            continue
+        label = _MONTH_LABELS[month - 1]
+        for i, ch in enumerate(label):
+            if col + i < total_weeks:
+                line[col + i] = ch
+    # Two-space indent + weekday label slot + 2-space gutter to match the
+    # heatmap rows below. Same prefix as rendered weekday rows.
+    return "  " + " " * label_w + "  " + "".join(line).rstrip()
 
 
 def _render_heatmap(report: recall.YearReport, lang: str) -> str:
@@ -82,14 +119,21 @@ def _render_heatmap(report: recall.YearReport, lang: str) -> str:
         cur += timedelta(days=1)
 
     labels = _WEEKDAY_LABELS_ZH if lang == "zh" else _WEEKDAY_LABELS_EN
-    label_w = max(len(l) for l in labels)
+    # Pad by terminal-cell width: ZH `一` is one Python char but two cells, so
+    # `str.ljust` on character count would visibly under-pad and shift the
+    # heatmap rows under it.
+    label_w = max(_visible_width(l) for l in labels)
+    def _pad(label: str) -> str:
+        return label + " " * (label_w - _visible_width(label))
     out: list[str] = []
-    # Group columns into months (visual-only space every 5 weeks for legibility).
+    # Top: month abbreviations anchored to the column where each month begins.
+    out.append(_month_label_row(year, first_monday, total_weeks, label_w))
+    # Body: 7 contiguous rows of single-char glyphs, one column per ISO week.
+    # Only Mon / Wed / Fri get a label — the other rows stay blank, matching
+    # GitHub's contribution graph. The 5-week visual chunking the previous
+    # version inserted is gone; the month-label row gives the eye anchors.
     for r, label in enumerate(labels):
-        chunks: list[str] = []
-        for i in range(0, total_weeks, 5):
-            chunks.append("".join(grid[r][i:i + 5]))
-        out.append(f"  {label.ljust(label_w)}  " + " ".join(chunks))
+        out.append(f"  {_pad(label)}  " + "".join(grid[r]))
     return "\n".join(out)
 
 
