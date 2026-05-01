@@ -187,8 +187,20 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
     if row is None:
         return t("buddy.empty_hint"), upstream
 
-    sticker = STICKERS_DIR / "common" / "latte.png"
-    if not sticker.exists():
+    # Pick the sticker the same way cmd_sip._select_sticker does so the buddy
+    # mirrors the card art: bespoke → category fallback → latte placeholder.
+    canonical = row["canonical_name"]
+    category = row["category"]
+    for candidate in (
+        STICKERS_DIR / row["rarity"] / f"{canonical}.png",
+        STICKERS_DIR / "common" / f"{canonical}.png",
+        STICKERS_DIR / "common" / f"{category}.png",
+        STICKERS_DIR / "common" / "latte.png",
+    ):
+        if candidate.exists():
+            sticker = candidate
+            break
+    else:
         return t("buddy.empty_hint"), upstream
 
     when = row["logged_at"]

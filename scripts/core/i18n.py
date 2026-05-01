@@ -62,8 +62,134 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "zh": "用法: /sip <饮料名> [备注…]",
     },
     "sip.unknown": {
-        "en": "Didn't recognize \"{name}\". Phase 0 only accepts exact matches; available drinks: {available}.",
-        "zh": "没认出「{name}」。Phase 0 仅支持精确匹配，可用饮料：{available}。",
+        "en": "Didn't recognize \"{name}\". Try the canonical name, or add it via /sip-recipe new.",
+        "zh": "没认出「{name}」。换个常见叫法，或用 /sip-recipe new 自定义一个。",
+    },
+    "sip.confirm": {
+        "en": "Did you mean \"{candidate}\" (score {score})? Run /sip {candidate} to log it.",
+        "zh": "你是想说「{candidate}」吗（相似度 {score}）？回 /sip {candidate} 即可记录。",
+    },
+    "sip.learned_alias": {
+        "en": "  └─ learned \"{alias}\" as a new way to spell {canonical}",
+        "zh": "  └─ 已记下「{alias}」作为{canonical}的新叫法",
+    },
+
+    # cmd_today.py
+    "today.usage": {
+        "en": "Usage: /sip-today",
+        "zh": "用法: /sip-today",
+    },
+    "today.empty": {
+        "en": "No sips logged on {date}.",
+        "zh": "{date} 还没有打卡。",
+    },
+    "today.header": {
+        "en": "Today ({date}) · {count} sip(s)",
+        "zh": "今日（{date}）· 共 {count} 杯",
+    },
+
+    # cmd_month.py
+    "month.usage": {
+        "en": "Usage: /sip-month [YYYY-MM]   (defaults to last month)",
+        "zh": "用法: /sip-month [YYYY-MM]   （默认上月）",
+    },
+    "month.bad_arg": {
+        "en": "Bad month argument: {err}",
+        "zh": "月份参数错误: {err}",
+    },
+    "month.empty": {
+        "en": "No sips logged in {year}-{month:02d}.",
+        "zh": "{year}-{month:02d} 没有打卡记录。",
+    },
+    "month.header": {
+        "en": "{year}-{month:02d} · {count} sip(s)",
+        "zh": "{year}-{month:02d} · 共 {count} 杯",
+    },
+    "month.top_drinks_label": {
+        "en": "  top drinks:",
+        "zh": "  常喝:",
+    },
+    "month.by_category_label": {
+        "en": "  by category:",
+        "zh": "  按类别:",
+    },
+    "month.by_rarity_label": {
+        "en": "  rarities: {summary}",
+        "zh": "  稀有度: {summary}",
+    },
+    "month.soulmate": {
+        "en": "  soulmate pair: {drink} × {project} · {count} sip(s)",
+        "zh": "  灵魂搭子: {drink} × {project} · {count} 杯",
+    },
+    "month.latest": {
+        "en": "  latest: {when}  {drink} · {rarity} · {project}",
+        "zh": "  最近一杯: {when}  {drink} · {rarity} · {project}",
+    },
+    "month.cleansed": {
+        "en": "  clean days: {days}",
+        "zh": "  清醒日: {days}",
+    },
+
+    # cmd_recipe.py
+    "recipe.usage": {
+        "en": (
+            "Usage:\n"
+            "  /sip-recipe <name>\n"
+            "  /sip-recipe new <name> --category <cat> "
+            "[--alias A]... [--ingredient I]... [--notes N] [--tag T]... [--drink]\n"
+            "  /sip-recipe list"
+        ),
+        "zh": (
+            "用法:\n"
+            "  /sip-recipe <名字>\n"
+            "  /sip-recipe new <名字> --category <类别> "
+            "[--alias 别名]… [--ingredient 配料]… [--notes 备注] [--tag 标签]… [--drink]\n"
+            "  /sip-recipe list"
+        ),
+    },
+    "recipe.unknown": {
+        "en": "Didn't recognize \"{name}\". Try /sip-recipe list to see custom recipes.",
+        "zh": "没认出「{name}」。试试 /sip-recipe list 看看自定义配方。",
+    },
+    "recipe.confirm": {
+        "en": "Did you mean \"{candidate}\" (score {score})? Run /sip-recipe {candidate}.",
+        "zh": "你是想说「{candidate}」吗（相似度 {score}）？回 /sip-recipe {candidate} 即可。",
+    },
+    "recipe.header": {
+        "en": "{name} · {category}",
+        "zh": "{name} · {category}",
+    },
+    "recipe.aliases": {
+        "en": "  aliases: {aliases}",
+        "zh": "  别名: {aliases}",
+    },
+    "recipe.notes": {
+        "en": "  notes: {notes}",
+        "zh": "  备注: {notes}",
+    },
+    "recipe.no_recipe": {
+        "en": "  (no recipe stored — built-in catalog entry)",
+        "zh": "  （没有配方 — 预置饮料）",
+    },
+    "recipe.bad_category": {
+        "en": "Invalid --category {category!r}. Valid: {valid}",
+        "zh": "--category {category!r} 不合法。可选: {valid}",
+    },
+    "recipe.created": {
+        "en": "✓ saved custom drink \"{name}\" [{category}]",
+        "zh": "✓ 已保存自定义饮料「{name}」[{category}]",
+    },
+    "recipe.create_failed": {
+        "en": "Could not save \"{name}\".",
+        "zh": "保存「{name}」失败。",
+    },
+    "recipe.list_empty": {
+        "en": "No custom recipes yet — create one with /sip-recipe new.",
+        "zh": "还没有自定义配方 — 用 /sip-recipe new 创建一个。",
+    },
+    "recipe.list_header": {
+        "en": "Custom recipes ({count}):",
+        "zh": "自定义配方（{count}）:",
     },
     "sip.no_sticker": {
         "en": "Sticker asset missing — run scripts/_gen_phase0_sticker.py first.",
