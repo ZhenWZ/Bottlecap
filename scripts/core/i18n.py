@@ -346,6 +346,24 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     "today.cap.gold_2":         {"en": "between 3 and 5, only ghosts and you.",       "zh": "3 到 5 点之间，只剩鬼和你。"},
     "today.cap.default_1":      {"en": "logged. quietly counted.",                    "zh": "已记。悄悄收藏。"},
     "today.cap.default_2":      {"en": "another bottle cap for the album.",           "zh": "又一枚瓶盖，归档。"},
+
+    # cmd_year.py
+    "year.usage": {
+        "en": "Usage: /sip-year [YYYY] [--highlight=<seed>]",
+        "zh": "用法: /sip-year [YYYY] [--highlight=<seed>]",
+    },
+    "year.empty": {
+        "en": "{year} · no sips logged yet.",
+        "zh": "{year} 年还没有打卡记录。",
+    },
+    "year.header": {
+        "en": "{year} · {count} sip(s) · {days} day(s)",
+        "zh": "{year} 年 · 共 {count} 杯 · {days} 天",
+    },
+    "year.legend": {
+        "en": "legend",
+        "zh": "图例",
+    },
 }
 
 
