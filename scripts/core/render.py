@@ -157,6 +157,42 @@ BUDDY_FIXED_ROWS = 4    # always emit exactly this many rows so the statusline
                         # height stays stable as content shifts.
 
 
+def render_icon(sticker_path: Path, *, size: int = BUDDY_PIXEL_SIZE) -> list[str]:
+    """Downscale a sticker to a square `size`×`size` icon and return its
+    half-block lines (height = ceil(size/2), width = size cols).
+
+    Crisp-pixel-art conventions: BOX averages each block's color, alpha is
+    thresholded to {0, 255}, and same-column half-block pairs are promoted to
+    full blocks so terminals (notably Warp) don't add a sub-pixel offset
+    between ▀ and ▄. Transparent rows at the top are trimmed so the visible
+    sprite anchors to the top of the returned lines."""
+    img = Image.open(sticker_path).convert("RGBA")
+    img.thumbnail((size, size), Image.BOX)
+    px = img.load()
+    for y in range(img.size[1]):
+        for x in range(img.size[0]):
+            r, g, b, a = px[x, y]
+            px[x, y] = (0, 0, 0, 0) if a < 64 else (r, g, b, 255)
+    rows = (img.size[1] + 1) // 2
+    for cy in range(rows):
+        top_y, bot_y = cy * 2, cy * 2 + 1
+        if bot_y >= img.size[1]:
+            break
+        for x in range(img.size[0]):
+            top, bot = px[x, top_y], px[x, bot_y]
+            if top[3] == 255 and bot[3] == 0:
+                px[x, bot_y] = top
+            elif bot[3] == 255 and top[3] == 0:
+                px[x, top_y] = bot
+    art_lines = _render_pixel_grid(img)
+    import re as _re
+    def _is_blank_row(s: str) -> bool:
+        return not _re.sub(r"\x1b\[[0-9;]*m", "", s).strip()
+    while art_lines and _is_blank_row(art_lines[0]):
+        art_lines = art_lines[1:]
+    return art_lines
+
+
 def _strip_ansi_len(s: str) -> int:
     """Visual column width: ANSI-stripped, wide-char-aware.
 
@@ -179,6 +215,15 @@ def _strip_ansi_len(s: str) -> int:
     return width
 
 
+def _buddy_meta_lines(drink_name: str, category: str, rarity: Rarity, when: str) -> list[str]:
+    glyph = _CATEGORY_GLYPH.get(category, "🍶")
+    rarity_label = rarity.value.upper()
+    return [
+        f"{glyph} {drink_name} · {rarity_label}",
+        t("buddy.logged_at", time=when),
+    ]
+
+
 def render_buddy(
     sticker_path: Path,
     rarity: Rarity,
@@ -187,57 +232,12 @@ def render_buddy(
     category: str,
     when: str,
 ) -> str:
-    img = Image.open(sticker_path).convert("RGBA")
-    # BOX averages each 4×4 source block; NEAREST picked only the top-left
-    # pixel and dropped features that didn't land on the sample grid (notably
-    # the saucer in the bottom row). Threshold alpha back to {0, 255} so the
-    # result keeps a crisp pixel-art look — only the *color* is averaged.
-    img.thumbnail((BUDDY_PIXEL_SIZE, BUDDY_PIXEL_SIZE), Image.BOX)
-    px = img.load()
-    for y in range(img.size[1]):
-        for x in range(img.size[0]):
-            r, g, b, a = px[x, y]
-            px[x, y] = (0, 0, 0, 0) if a < 64 else (r, g, b, 255)
-    # Promote half-block cells to full blocks. Each char row pairs two pixel
-    # rows; when only one is opaque the cell renders as ▀ or ▄, which Warp
-    # and some other terminals draw with a sub-pixel horizontal offset
-    # relative to the full block █ — that's the "buddy last row shifted left"
-    # effect the user reported. Copying the opaque half into the empty half
-    # makes every cell a full block, killing the disparity.
-    for cy in range(BUDDY_FIXED_ROWS):
-        top_y, bot_y = cy * 2, cy * 2 + 1
-        if bot_y >= img.size[1]:
-            break
-        for x in range(img.size[0]):
-            top, bot = px[x, top_y], px[x, bot_y]
-            if top[3] == 255 and bot[3] == 0:
-                px[x, bot_y] = top
-            elif bot[3] == 255 and top[3] == 0:
-                px[x, top_y] = bot
-    art_lines = _render_pixel_grid(img)
-    art_width = img.size[0]
-    # Drop leading fully-transparent char rows so the visible cup starts on
-    # the same row as the drink name. Sprites like the latte have an empty
-    # top row (steam area) that otherwise pushes the cup down one line
-    # below the meta. We trim instead of resizing so the art shape is
-    # preserved exactly — just shifted up.
-    import re as _re
-    def _is_blank_row(s: str) -> bool:
-        return not _re.sub(r"\x1b\[[0-9;]*m", "", s).strip()
-    while art_lines and _is_blank_row(art_lines[0]):
-        art_lines = art_lines[1:]
-
-    glyph = _CATEGORY_GLYPH.get(category, "🍶")
-    rarity_label = rarity.value.upper()
-    meta_lines = [
-        f"{glyph} {drink_name} · {rarity_label}",
-        t("buddy.logged_at", time=when),
-    ]
-    # Right-pad each meta line to a common width so every output row ends at
-    # the same column. Without this, rows with short / empty meta look "shifted
-    # left" relative to the longest meta row.
+    """Side-by-side buddy: 8×8 art on the left, meta lines on the right.
+    Always returns BUDDY_FIXED_ROWS lines so the statusline height is stable."""
+    art_lines = render_icon(sticker_path, size=BUDDY_PIXEL_SIZE)
+    art_width = BUDDY_PIXEL_SIZE  # half-block cols match pixel cols
+    meta_lines = _buddy_meta_lines(drink_name, category, rarity, when)
     meta_pad_target = max((_strip_ansi_len(m) for m in meta_lines), default=0)
-
     pad_target = art_width + BUDDY_ART_PAD
     out: list[str] = []
     for i in range(BUDDY_FIXED_ROWS):
@@ -247,4 +247,76 @@ def render_buddy(
         meta = meta_lines[i] if i < len(meta_lines) else ""
         meta = meta + " " * max(0, meta_pad_target - _strip_ansi_len(meta))
         out.append(f"{art}{RESET}{spacer}{meta}")
+    return "\n".join(out)
+
+
+def render_buddy_vertical(
+    sticker_path: Path,
+    rarity: Rarity,
+    *,
+    drink_name: str,
+    category: str,
+    when: str,
+) -> str:
+    """Stacked buddy: 8×8 art on top, meta lines below. Used when the
+    terminal is too narrow for the side-by-side layout. All rows are right-
+    padded to a common width so wrap-mode width math stays consistent."""
+    art_lines = render_icon(sticker_path, size=BUDDY_PIXEL_SIZE)
+    meta_lines = _buddy_meta_lines(drink_name, category, rarity, when)
+    common_width = max(
+        max((_strip_ansi_len(a) for a in art_lines), default=0),
+        max((_strip_ansi_len(m) for m in meta_lines), default=0),
+        BUDDY_PIXEL_SIZE,
+    )
+    out: list[str] = []
+    for line in art_lines:
+        pad = " " * max(0, common_width - _strip_ansi_len(line))
+        out.append(f"{line}{RESET}{pad}")
+    for line in meta_lines:
+        pad = " " * max(0, common_width - _strip_ansi_len(line))
+        out.append(f"{line}{pad}")
+    return "\n".join(out)
+
+
+# Stamp / envelope / seal / chop borders for the small icons used by
+# /sip-today. Each row in cmd_today picks one randomly (seeded by log_id) so
+# the page reads as a sticker book — same data, varied frames.
+_STAMP_STYLES: dict[str, dict[str, str]] = {
+    "postage":  {"tl": "·", "tr": "·", "bl": "·", "br": "·", "h": "·", "v": "·"},
+    "wax":      {"tl": "╭", "tr": "╮", "bl": "╰", "br": "╯", "h": "┄", "v": "┊"},
+    "envelope": {"tl": "┌", "tr": "┐", "bl": "└", "br": "┘", "h": "─", "v": "│"},
+    "seal":     {"tl": "✦", "tr": "✦", "bl": "✦", "br": "✦", "h": "━", "v": "┃"},
+    "chop":     {"tl": "╬", "tr": "╬", "bl": "╬", "br": "╬", "h": "═", "v": "║"},
+    "dotted":   {"tl": "┌", "tr": "┐", "bl": "└", "br": "┘", "h": "┈", "v": "┊"},
+}
+STAMP_STYLE_NAMES: tuple[str, ...] = tuple(_STAMP_STYLES.keys())
+
+
+def render_stamp(art_lines: list[str], style: str = "envelope") -> list[str]:
+    """Wrap pre-rendered icon lines in one of the decorative border styles
+    above. Inner width is taken from the widest art line; shorter lines are
+    right-padded with spaces so the right border lines up."""
+    s = _STAMP_STYLES.get(style, _STAMP_STYLES["envelope"])
+    inner_width = max((_strip_ansi_len(line) for line in art_lines), default=0)
+    h_bar = s["h"] * inner_width
+    out = [f"{s['tl']}{h_bar}{s['tr']}"]
+    for line in art_lines:
+        pad = " " * max(0, inner_width - _strip_ansi_len(line))
+        out.append(f"{s['v']}{line}{RESET}{pad}{s['v']}")
+    out.append(f"{s['bl']}{h_bar}{s['br']}")
+    return out
+
+
+def render_buddy_icon_only(sticker_path: Path) -> str:
+    """Last-resort buddy: just the 8×8 art, no meta. Same width as full buddy
+    art so layout math doesn't change."""
+    art_lines = render_icon(sticker_path, size=BUDDY_PIXEL_SIZE)
+    common_width = max(
+        max((_strip_ansi_len(a) for a in art_lines), default=0),
+        BUDDY_PIXEL_SIZE,
+    )
+    out: list[str] = []
+    for line in art_lines:
+        pad = " " * max(0, common_width - _strip_ansi_len(line))
+        out.append(f"{line}{RESET}{pad}")
     return "\n".join(out)

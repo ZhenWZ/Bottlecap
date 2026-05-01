@@ -101,6 +101,156 @@ def resolve_month(arg: Optional[str], *, today: Optional[date] = None) -> tuple[
     return year, month
 
 
+@dataclass
+class YearReport:
+    """A whole-year snapshot used by /sip-year. Fields are intentionally
+    aligned with MonthReport for consistency; the heatmap helper below
+    consumes `by_day` directly."""
+    year: int
+    total: int
+    by_day: dict[date, int] = field(default_factory=dict)             # day → count
+    primary_category_per_day: dict[date, str] = field(default_factory=dict)
+    by_category: dict[str, int] = field(default_factory=dict)
+    by_rarity: dict[str, int] = field(default_factory=dict)
+    top_drinks: list[tuple[str, int]] = field(default_factory=list)
+    soulmate: Optional[tuple[str, str, int]] = None
+    first_drink: Optional[LogEntry] = None
+    latest_drink: Optional[LogEntry] = None
+    cleansed_days: int = 0
+    longest_streak: int = 0
+
+
+def build_year_report(conn: sqlite3.Connection, year: int) -> YearReport:
+    start = datetime(year, 1, 1).isoformat(timespec="seconds")
+    end = datetime(year + 1, 1, 1).isoformat(timespec="seconds")
+    rows = conn.execute(
+        """
+        SELECT l.id, l.logged_at, l.rarity, l.project_name, l.git_branch, l.note,
+               c.canonical_name, c.category
+        FROM drink_logs l
+        JOIN drinks_catalog c ON c.id = l.drink_id
+        WHERE l.logged_at >= ? AND l.logged_at < ?
+        ORDER BY l.logged_at ASC
+        """,
+        (start, end),
+    ).fetchall()
+    days_in_year = 366 if calendar_isleap(year) else 365
+    if not rows:
+        return YearReport(year=year, total=0, cleansed_days=days_in_year)
+
+    logs = [_row_to_log(r) for r in rows]
+    by_day: Counter[date] = Counter()
+    cat_per_day: dict[date, Counter[str]] = {}
+    for l in logs:
+        d = datetime.fromisoformat(l.logged_at).date()
+        by_day[d] += 1
+        cat_per_day.setdefault(d, Counter())[l.drink_category] += 1
+    primary_per_day = {d: c.most_common(1)[0][0] for d, c in cat_per_day.items()}
+
+    by_category = Counter(l.drink_category for l in logs)
+    by_rarity = Counter(l.rarity for l in logs)
+    top_drinks = Counter(l.drink_canonical for l in logs).most_common(5)
+
+    pair_counter: Counter[tuple[str, str]] = Counter()
+    for l in logs:
+        if l.project_name:
+            pair_counter[(l.drink_canonical, l.project_name)] += 1
+    soulmate = None
+    if pair_counter:
+        (drink, project), count = pair_counter.most_common(1)[0]
+        soulmate = (drink, project, count)
+
+    cleansed = days_in_year - len(by_day)
+
+    # Longest streak of consecutive days with at least one log.
+    longest = current = 0
+    prev: Optional[date] = None
+    for d in sorted(by_day.keys()):
+        if prev is not None and (d - prev).days == 1:
+            current += 1
+        else:
+            current = 1
+        longest = max(longest, current)
+        prev = d
+
+    return YearReport(
+        year=year,
+        total=len(logs),
+        by_day=dict(by_day),
+        primary_category_per_day=primary_per_day,
+        by_category=dict(by_category),
+        by_rarity=dict(by_rarity),
+        top_drinks=top_drinks,
+        soulmate=soulmate,
+        first_drink=logs[0],
+        latest_drink=logs[-1],
+        cleansed_days=cleansed,
+        longest_streak=longest,
+    )
+
+
+def calendar_isleap(year: int) -> bool:
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+
+
+@dataclass
+class DayPick:
+    """Per-day "primary" drink for the calendar grid in /sip-month. The pick
+    is the drink with the most logs that day; ties are broken by latest
+    timestamp."""
+    drink_canonical: str
+    drink_category: str
+    rarity: str
+    count: int
+
+
+def day_pick(conn: sqlite3.Connection, year: int, month: int) -> dict[date, DayPick]:
+    """Return one DayPick per logged day in the given month.
+
+    Strategy: pull every log in the month, group by date, then pick the
+    most-common drink per day with timestamp as tiebreaker. Doing the work
+    in Python keeps the SQL trivial and avoids window-function flavor drift
+    across SQLite versions."""
+    start, end = _month_bounds(year, month)
+    rows = conn.execute(
+        """
+        SELECT l.logged_at, l.rarity, c.canonical_name, c.category
+        FROM drink_logs l
+        JOIN drinks_catalog c ON c.id = l.drink_id
+        WHERE l.logged_at >= ? AND l.logged_at < ?
+        ORDER BY l.logged_at ASC
+        """,
+        (start, end),
+    ).fetchall()
+    by_day: dict[date, list[sqlite3.Row]] = {}
+    for r in rows:
+        d = datetime.fromisoformat(r["logged_at"]).date()
+        by_day.setdefault(d, []).append(r)
+    out: dict[date, DayPick] = {}
+    for d, day_rows in by_day.items():
+        counter: Counter[str] = Counter()
+        last_seen: dict[str, sqlite3.Row] = {}
+        for r in day_rows:
+            counter[r["canonical_name"]] += 1
+            last_seen[r["canonical_name"]] = r  # later iterations win — rows are ASC
+        # Sort by (count, last-seen-time) descending. Counter.most_common
+        # tiebreaks by insertion order, which isn't what we want.
+        ranked = sorted(
+            counter.items(),
+            key=lambda kv: (kv[1], last_seen[kv[0]]["logged_at"]),
+            reverse=True,
+        )
+        winner_name, winner_count = ranked[0]
+        winner_row = last_seen[winner_name]
+        out[d] = DayPick(
+            drink_canonical=winner_name,
+            drink_category=winner_row["category"],
+            rarity=winner_row["rarity"],
+            count=winner_count,
+        )
+    return out
+
+
 def build_month_report(conn: sqlite3.Connection, year: int, month: int) -> MonthReport:
     """Phase 1: numerical stats only. Phase 2 feeds the same dataclass to an
     LLM prompt for narrative slides, so adding fields here is forward-

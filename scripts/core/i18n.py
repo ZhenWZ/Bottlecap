@@ -316,8 +316,53 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "zh": "✓ 已移除 buddy statusline（备份: {bak}）",
     },
     "setup.usage": {
-        "en": "Usage: /sip-buddy-setup [--wrap | --force | --remove]",
-        "zh": "用法: /sip-buddy-setup [--wrap | --force | --remove]",
+        "en": "Usage: /sip-buddy-setup [--wrap [--wrap-priority=buddy|hud] | --force | --remove]",
+        "zh": "用法: /sip-buddy-setup [--wrap [--wrap-priority=buddy|hud] | --force | --remove]",
+    },
+    "setup.wrap_priority_set": {
+        "en": "  wrap priority: {priority} (when terminal is too narrow, {behavior})",
+        "zh": "  wrap 优先级: {priority}（终端过窄时{behavior}）",
+    },
+
+    # cmd_recipe.py
+    "recipe.bartender_moved": {
+        "en": "bartender moved to its own command — try /bartender",
+        "zh": "bartender 已独立为单独命令 — 请使用 /bartender",
+    },
+
+    # cmd_today.py — caption phrases. Pick is deterministic by log_id, so
+    # captions stay stable across re-renders of the same data.
+    "today.cap.morning_1":      {"en": "the day starts here.",                       "zh": "一天就从这一杯开始。"},
+    "today.cap.morning_2":      {"en": "first warmth, first commit.",                 "zh": "第一缕热气，第一次提交。"},
+    "today.cap.afternoon_1":    {"en": "the slump found its cure.",                   "zh": "下午的困意被它治好了。"},
+    "today.cap.afternoon_2":    {"en": "halfway through, a small reward.",            "zh": "走到一半，给自己一点奖励。"},
+    "today.cap.evening_1":      {"en": "the screen dims, the cup stays.",             "zh": "屏幕变暗了，杯子还在。"},
+    "today.cap.evening_2":      {"en": "almost time to call it a day.",               "zh": "差不多该收工了。"},
+    "today.cap.silver_1":       {"en": "still going. one more lap.",                  "zh": "还在写。再来一轮。"},
+    "today.cap.silver_2":       {"en": "the long session has its mascot.",            "zh": "长会话需要一个吉祥物。"},
+    "today.cap.silver_late_1":  {"en": "past 23:00 and still here.",                  "zh": "23 点之后还醒着。"},
+    "today.cap.silver_late_2":  {"en": "the hours bend around this drink.",           "zh": "时间围着这一杯转。"},
+    "today.cap.gold_1":         {"en": "witching hour. the rare one.",                "zh": "鬼火时段。这一杯不一般。"},
+    "today.cap.gold_2":         {"en": "between 3 and 5, only ghosts and you.",       "zh": "3 到 5 点之间，只剩鬼和你。"},
+    "today.cap.default_1":      {"en": "logged. quietly counted.",                    "zh": "已记。悄悄收藏。"},
+    "today.cap.default_2":      {"en": "another bottle cap for the album.",           "zh": "又一枚瓶盖，归档。"},
+
+    # cmd_year.py
+    "year.usage": {
+        "en": "Usage: /sip-year [YYYY] [--highlight=<seed>]",
+        "zh": "用法: /sip-year [YYYY] [--highlight=<seed>]",
+    },
+    "year.empty": {
+        "en": "{year} · no sips logged yet.",
+        "zh": "{year} 年还没有打卡记录。",
+    },
+    "year.header": {
+        "en": "{year} · {count} sip(s) · {days} day(s)",
+        "zh": "{year} 年 · 共 {count} 杯 · {days} 天",
+    },
+    "year.legend": {
+        "en": "legend",
+        "zh": "图例",
     },
 }
 

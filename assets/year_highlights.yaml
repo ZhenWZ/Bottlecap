@@ -1,0 +1,37 @@
+# Spotify-Wrapped-style highlights for /sip-year. Each entry has:
+#   when:   condition tag (see cmd_year._matches_condition)
+#   text_en / text_zh: template strings with placeholders
+#
+# Available placeholders (all filled from recall.YearReport):
+#   {year}              {total_drinks}        {total_days}
+#   {soulmate_drink}    {soulmate_project}    {soulmate_count}
+#   {top_category}      {top_category_count}
+#   {streak_days}       {cleansed_days}
+#   {first_drink}       {first_date}
+#   {latest_drink}      {latest_date}
+#
+# A new entry is picked at random on every /sip-year run, so the line
+# rotates the way Spotify Wrapped's "yes you really did" cards do.
+- when: any
+  text_en: "{year}: {total_drinks} sips across {total_days} days. {soulmate_drink} kept you company most."
+  text_zh: "{year} 年共 {total_drinks} 杯，覆盖 {total_days} 天。最常陪你的是「{soulmate_drink}」。"
+
+- when: has_soulmate
+  text_en: "{soulmate_drink} × {soulmate_project} — {soulmate_count} sips that knew each other by name."
+  text_zh: "{soulmate_drink} × {soulmate_project}，{soulmate_count} 杯，彼此叫得出名字。"
+
+- when: has_streak
+  text_en: "{streak_days} days in a row — your longest streak this year was a quiet kind of habit."
+  text_zh: "今年最长连续 {streak_days} 天打卡，是一种安静的坚持。"
+
+- when: has_clean_run
+  text_en: "{cleansed_days} clean days. The cup wasn't always there, but the year still moved."
+  text_zh: "今年有 {cleansed_days} 个清醒日。杯子不在的时候，年份依然往前。"
+
+- when: has_top_category
+  text_en: "{top_category} carried the year — {top_category_count} sips, the steady tide underneath."
+  text_zh: "今年的主旋律是「{top_category}」 —— 共 {top_category_count} 杯。"
+
+- when: any
+  text_en: "{first_drink} on {first_date}, {latest_drink} on {latest_date}. Bookends."
+  text_zh: "{first_date} 喝了「{first_drink}」，{latest_date} 喝了「{latest_drink}」。两道书签。"
