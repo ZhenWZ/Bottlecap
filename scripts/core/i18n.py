@@ -129,6 +129,68 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "en": "  clean days: {days}",
         "zh": "  清醒日: {days}",
     },
+
+    # cmd_recipe.py
+    "recipe.usage": {
+        "en": (
+            "Usage:\n"
+            "  /sip-recipe <name>\n"
+            "  /sip-recipe new <name> --category <cat> "
+            "[--alias A]... [--ingredient I]... [--notes N] [--tag T]... [--drink]\n"
+            "  /sip-recipe list"
+        ),
+        "zh": (
+            "用法:\n"
+            "  /sip-recipe <名字>\n"
+            "  /sip-recipe new <名字> --category <类别> "
+            "[--alias 别名]… [--ingredient 配料]… [--notes 备注] [--tag 标签]… [--drink]\n"
+            "  /sip-recipe list"
+        ),
+    },
+    "recipe.unknown": {
+        "en": "Didn't recognize \"{name}\". Try /sip-recipe list to see custom recipes.",
+        "zh": "没认出「{name}」。试试 /sip-recipe list 看看自定义配方。",
+    },
+    "recipe.confirm": {
+        "en": "Did you mean \"{candidate}\" (score {score})? Run /sip-recipe {candidate}.",
+        "zh": "你是想说「{candidate}」吗（相似度 {score}）？回 /sip-recipe {candidate} 即可。",
+    },
+    "recipe.header": {
+        "en": "{name} · {category}",
+        "zh": "{name} · {category}",
+    },
+    "recipe.aliases": {
+        "en": "  aliases: {aliases}",
+        "zh": "  别名: {aliases}",
+    },
+    "recipe.notes": {
+        "en": "  notes: {notes}",
+        "zh": "  备注: {notes}",
+    },
+    "recipe.no_recipe": {
+        "en": "  (no recipe stored — built-in catalog entry)",
+        "zh": "  （没有配方 — 预置饮料）",
+    },
+    "recipe.bad_category": {
+        "en": "Invalid --category {category!r}. Valid: {valid}",
+        "zh": "--category {category!r} 不合法。可选: {valid}",
+    },
+    "recipe.created": {
+        "en": "✓ saved custom drink \"{name}\" [{category}]",
+        "zh": "✓ 已保存自定义饮料「{name}」[{category}]",
+    },
+    "recipe.create_failed": {
+        "en": "Could not save \"{name}\".",
+        "zh": "保存「{name}」失败。",
+    },
+    "recipe.list_empty": {
+        "en": "No custom recipes yet — create one with /sip-recipe new.",
+        "zh": "还没有自定义配方 — 用 /sip-recipe new 创建一个。",
+    },
+    "recipe.list_header": {
+        "en": "Custom recipes ({count}):",
+        "zh": "自定义配方（{count}）:",
+    },
     "sip.no_sticker": {
         "en": "Sticker asset missing — run scripts/_gen_phase0_sticker.py first.",
         "zh": "缺少贴纸资源，先跑 scripts/_gen_phase0_sticker.py 生成。",
