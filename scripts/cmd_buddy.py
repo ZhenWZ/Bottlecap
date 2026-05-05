@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from core import db  # noqa: E402
+from core.formatters import format_logged_time  # noqa: E402
 from core.i18n import current_lang, t  # noqa: E402
 
 VALID = {"on", "off", "toggle", "status", ""}
@@ -65,9 +66,7 @@ def main(argv: list[str]) -> int:
         print(t("buddy.changed", state=label, suffix=suffix))
 
     if latest:
-        when = latest["logged_at"]
-        if "T" in when and len(when) >= 16:
-            when = when[5:16].replace("T", " ")
+        when = format_logged_time(latest["logged_at"], detail="medium")
         from core import catalog  # noqa: WPS433
         # Reconstruct just enough of a Drink to localize the name.
         drink_label = catalog.display_name(

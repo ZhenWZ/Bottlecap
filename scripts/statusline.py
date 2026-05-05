@@ -15,19 +15,17 @@ Two modes:
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import subprocess
 import sys
-import unicodedata
 from pathlib import Path
 from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from core.formatters import format_logged_time  # noqa: E402
 from core.i18n import t  # noqa: E402
-ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-RESET = "\x1b[0m"
+from core.termwidth import RESET, truncate_left as _truncate_visible_left, truncate_right as _truncate_visible, visible_width as _visible_width
 GAP = 2                  # min spaces between upstream column and buddy column.
 RIGHT_MARGIN = 0         # hug the terminal right edge. Claude Code's overlays
                          # (token counter, auto-mode hint) get out of the way
@@ -36,92 +34,6 @@ RIGHT_MARGIN = 0         # hug the terminal right edge. Claude Code's overlays
 STATUS_RESERVE_ROWS = 2  # blank trailing rows so Claude Code paints its
                          # status (tokens / auto-mode hint) on dedicated rows
                          # instead of overlapping the buddy.
-
-
-def _char_width(ch: str) -> int:
-    """Visual cell width of a single char. CJK / emoji ≈ 2 in most modern
-    terminals; everything else is 1."""
-    if unicodedata.east_asian_width(ch) in ("W", "F"):
-        return 2
-    cp = ord(ch)
-    if 0x2600 <= cp <= 0x27BF or 0x1F300 <= cp <= 0x1FAFF:
-        return 2
-    return 1
-
-
-def _visible_width(line: str) -> int:
-    """ANSI-stripped, wide-char-aware column width."""
-    return sum(_char_width(ch) for ch in ANSI_RE.sub("", line))
-
-
-def _truncate_visible(line: str, max_width: int) -> str:
-    """Cut `line` to at most `max_width` visible columns. ANSI escape sequences
-    pass through unchanged. If anything was dropped, append `…` (1 col) to
-    signal truncation. Always ends with RESET so we don't leak SGR state into
-    the buddy column."""
-    if max_width <= 0:
-        return RESET
-    out: list[str] = []
-    width = 0
-    pos = 0
-    truncated = False
-    while pos < len(line):
-        m = ANSI_RE.match(line, pos)
-        if m:
-            out.append(m.group(0))
-            pos = m.end()
-            continue
-        ch = line[pos]
-        cw = _char_width(ch)
-        # Reserve 1 col for the ellipsis if we end up truncating.
-        if width + cw > max_width - 1:
-            truncated = True
-            break
-        out.append(ch)
-        width += cw
-        pos += 1
-    if truncated:
-        out.append("…")
-    out.append(RESET)
-    return "".join(out)
-
-
-def _truncate_visible_left(line: str, max_width: int) -> str:
-    """Like `_truncate_visible` but drops columns from the *left*, keeping the
-    rightmost `max_width` visible columns. Used when the buddy needs to shrink
-    to fit a narrow terminal — the meta text on the right is more important
-    than the pixel art on the left, so we trim the art side first.
-
-    If anything was dropped, prepend `…` (1 col). All preceding ANSI sequences
-    are dropped along with their characters, and the kept tail is preceded by
-    a RESET so we start with a clean SGR state."""
-    if max_width <= 0:
-        return RESET
-    if _visible_width(line) <= max_width:
-        return line
-    # Walk left-to-right, recording (start_pos, visible_col) for each text
-    # char. Then pick the smallest start_pos whose remaining visible width
-    # fits in (max_width - 1) so we have room for the leading `…`.
-    chars: list[tuple[int, int, int]] = []  # (pos, end_pos, char_width)
-    pos = 0
-    while pos < len(line):
-        m = ANSI_RE.match(line, pos)
-        if m:
-            pos = m.end()
-            continue
-        ch = line[pos]
-        chars.append((pos, pos + 1, _char_width(ch)))
-        pos += 1
-    total = sum(cw for _, _, cw in chars)
-    keep = max_width - 1  # leave 1 col for the leading `…`
-    cumulative = 0
-    keep_from = len(line)
-    for start, _, cw in chars:
-        if total - cumulative <= keep:
-            keep_from = start
-            break
-        cumulative += cw
-    return "…" + RESET + line[keep_from:]
 
 
 def _terminal_width(default: int = 120) -> int:
@@ -192,8 +104,7 @@ def _render_buddy() -> tuple[Optional[str], str | None]:
         return t("buddy.empty_hint"), upstream
 
     when = row["logged_at"]
-    if "T" in when and len(when) >= 16:
-        when = when[11:16]
+    when = format_logged_time(when, detail="short")
 
     try:
         rarity = Rarity(row["rarity"])
