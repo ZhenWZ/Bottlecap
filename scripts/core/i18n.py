@@ -100,16 +100,16 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "zh": "  最近一杯: {name} · {rarity} · {when} · {project}",
     },
     "buddy.no_logs": {
-        "en": "  no logs yet — try /bottlecap:sip {example}",
-        "zh": "  还没有打卡记录 — 试试 /bottlecap:sip {example}",
+        "en": "  no logs yet — try /sip {example}",
+        "zh": "  还没有打卡记录 — 试试 /sip {example}",
     },
     "buddy.statusline_hint": {
         "en": "  hint: statusline isn't wired up yet — run /sip-buddy-setup once.",
         "zh": "  提示: 还没接 statusline，运行 /sip-buddy-setup 一次性配置。",
     },
     "buddy.empty_hint": {
-        "en": "🍾  bottlecap ready — try /bottlecap:sip <drink>",
-        "zh": "🍾  bottlecap 已就绪 — 试试 /bottlecap:sip <饮料>",
+        "en": "🍾  bottlecap ready — try /sip <drink>",
+        "zh": "🍾  bottlecap 已就绪 — 试试 /sip <饮料>",
     },
     "buddy.logged_at": {
         "en": "logged {time}",
